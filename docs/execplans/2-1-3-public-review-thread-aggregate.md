@@ -14,7 +14,7 @@ plan-governance document applies.
 Roadmap item 2.1.3 introduces a public `ReviewThread` aggregate above the raw
 `ReviewComment` payloads that the GitHub adapter already returns. After this
 change, an embedding host (or any library consumer) can iterate review threads
-with a stable root identity, ordered replies, and a derived thread status
+with a stable root identity, ordered replies, and lossless comment payloads
 without importing TUI types and without re-implementing thread reconstruction.
 The aggregate also unblocks roadmap items 2.1.4 (host-safe sync contracts) and
 2.1.5 (actionable anchors) by establishing the host-neutral container they will
@@ -62,17 +62,17 @@ The implementer should keep these repository documents open while working:
 
 - `docs/roadmap.md` for the acceptance criteria of 2.1.3 and the forward
   dependencies in 2.1.4 and 2.1.5.
-- `docs/adr-010-close-review-adapter-capability-gap.md` § "Contract invariants"
-  (lines 171–248) for the target `ReviewThread` and `ReviewComment` invariants.
-- `docs/adr-005-cross-surface-library-first-delivery.md` for the host-neutral
-  library-first delivery contract.
-- `docs/adr-001-incremental-sync-for-review-comments.md` for how the aggregate
-  must remain compatible with future incremental sync semantics.
-- `docs/adr-008-pr-discussion-summary-contract.md` for the existing thread-root
-  summary contract that already groups by stable root.
-- `docs/frankie-design.md` § 6.6.1.3 (lines 4441–4528) for the field-level
+- `docs/adrs/adr-0010-close-review-adapter-capability-gap.md` § "Contract
+  invariants" for the target `ReviewThread` and `ReviewComment` invariants.
+- `docs/adrs/adr-0005-cross-surface-library-first-delivery.md` for the
+  host-neutral library-first delivery contract.
+- `docs/adrs/adr-0001-incremental-sync-for-review-comments.md` for how the
+  aggregate must remain compatible with future incremental sync semantics.
+- `docs/adrs/adr-0008-pr-discussion-summary-contract.md` for the existing
+  thread-root summary contract that already groups by stable root.
+- `docs/frankie-design.md` § 6.6.1.3 for the field-level
   invariant table and the persistence-vs-public boundary, and § 6.6.x review
-  adapter responsibilities (lines 3470–3502).
+  adapter responsibilities.
 - `docs/users-guide.md` for any library-consumer-facing wording that changes.
 - `docs/developers-guide.md` to record the new internal boundary alongside the
   time-travel boundary already documented there.
@@ -96,9 +96,9 @@ The most relevant skills for the implementation session are `execplans` (this
 document stays current), `leta` for semantic code navigation, and `rust-router`
 plus the targeted sub-skills `arch-crate-design` (for the new public module
 boundary), `rust-types-and-apis` (for the aggregate's public shape),
-`rust-errors` (the function is total, but reply ordering edge cases deserve a
-typed contract), and `hexagonal-architecture` (the aggregate is the domain core
-that adapters in TUI, AI summary, export, and persistence will consume).
+`rust-errors` (malformed parent graphs need an explicit input contract), and
+`hexagonal-architecture` (the aggregate is the domain core that adapters in
+TUI, AI summary, export, and persistence will consume).
 
 ## Constraints
 
@@ -115,42 +115,41 @@ that adapters in TUI, AI summary, export, and persistence will consume).
   types. Hosts must be able to consume the aggregate with only
   `frankie::review` and `frankie::github` in scope.
 - `ReviewThread` must encode the thread-root invariants from ADR-010:
-  the root is identified by `in_reply_to_id.is_none()` on the earliest ingested
-  comment; the stable root key is the root comment's `github_comment_id`; for
-  replies (including any nested case the API may surface) the stable root key
-  equals the top-most root's `github_comment_id`, not the immediate parent.
-- The aggregation function must implement the roadmap's named fallback
-  `in_reply_to_id.unwrap_or(id)` as the stable thread root key. The
-  *implementation* walks the parent chain to a fix-point, stopping when either
-  `in_reply_to_id` is `None` or the parent is absent from the input slice. For
-  REST-sourced data — where GitHub flattens replies to one level — the walk
-  terminates after at most one hop, so the literal roadmap shortcut and the
-  fix-point walk return the same result. Keeping the walk transitive preserves
-  correctness if the same aggregate is later fed nested-reply data (for example
-  via GraphQL `PullRequestReviewThread` in 2.1.4) and matches the pre-existing
-  logic in `src/ai/pr_discussion_summary/threads.rs` that the AI summary
-  delegation must remain identical to. The membership filter on the parent also
-  handles orphan replies (a reply whose root is not present in the input
-  slice): such a reply becomes its own degenerate single-comment thread keyed
-  by its own `id`.
+  for complete threads, the root has `in_reply_to_id.is_none()`; the observed
+  orphan exception requires the approval recorded below. The stable root key is
+  the root comment's `github_comment_id`; for replies (including any nested
+  case the API may surface) the stable root key equals the top-most root's
+  `github_comment_id`, not the immediate parent.
+- The proposed aggregation walks the parent chain, stopping at a root or a
+  parent absent from the input. The roadmap shortcut
+  `in_reply_to_id.unwrap_or(id)` agrees only for complete, one-level inputs. It
+  does **not** agree for orphans or nested chains. For an orphan `7 -> 999`,
+  the proposal preserves the AI builder's observed root `7`, not missing ID
+  `999`. Descendants of `7` join its thread; separate orphans naming `999`
+  remain separate observed threads. This is a proposed clarification of the
+  roadmap, requiring approval before implementation (see Conformance basis).
+- Root-first storage is a public aggregate invariant, not the existing AI
+  ordering contract. Store the root at position 0 and sort only the replies by
+  `(created_at.as_deref(), id)`. Stage B must explicitly restore AI ordering
+  for the prompt projection, including sorting the root with its replies.
 - Replies must be ordered by `(created_at, id)` within the thread, matching the
-  existing `src/ai/pr_discussion_summary/threads.rs` ordering. The aggregate
-  must be deterministic for any permutation of the input slice.
+  existing AI comparison key, but not its root placement. The aggregate must be
+  deterministic for any permutation of the input slice.
 - Threads themselves must be returned in a documented, stable order. The
   default order is `(earliest created_at across the thread, root id)` so that
   threads sort the same way the underlying conversations were created and so
   that two calls on the same input always return the same `Vec`.
 - The aggregate is host-neutral. `ReviewThread` must not carry
-  `TuiViewLink`, `frankie://…` deep links, or any `Cmd`-shaped callbacks. A
-  later ADR-008 follow-up (3.3.3 / `ReviewViewRef`) will introduce a structural
-  reference type; nothing in this slice should pre-empt that decision.
+  `TuiViewLink`, `frankie://…` deep links, or any `Cmd`-shaped callbacks.
+  `ReviewViewRef` and `FrankieDeepLink` already exist in the AI module; neither
+  becomes a dependency of the aggregate.
 - Resolution status is out of scope for 2.1.3. Do not add a
   `ReviewThreadStatus` enum, an `is_resolved` field, or any other resolution
   carrier to `ReviewThread` in this slice. The ADR-010 invariant "`is_resolved`
-  reflects the last known resolution status from sync data" is satisfied by
-  *omitting* the field while sync data is unavailable. Resolution lands in
-  2.1.4 alongside GraphQL `PullRequestReviewThread` intake; adding it here
-  would advertise unreachable variants and force a re-shape later.
+  reflects the last known resolution status from sync data" remains deferred,
+  not satisfied by omission. The proposal places resolution in 2.1.4 alongside
+  GraphQL `PullRequestReviewThread` intake; adding it here would advertise
+  unreachable variants and force a re-shape later.
 - Raw `ReviewComment` payloads must be preserved losslessly inside the
   aggregate. Store the original `ReviewComment` values verbatim and expose them
   through accessor methods rather than public fields, so the aggregate can
@@ -183,10 +182,16 @@ that adapters in TUI, AI summary, export, and persistence will consume).
 
 ## Tolerances (exception triggers)
 
-- Scope: if the implementation needs more than 16 files or more than 900 net
-  new lines (including tests and docs), stop and escalate with a narrower
-  decomposition. The aggregate itself, its conversion functions, and tests
-  should comfortably fit well below this.
+- Scope: compare implementation changes against its approved starting commit
+  using `git diff --numstat BASE HEAD`. Exclude ExecPlans entirely. Allow at
+  most 16 other files and 900 net new lines in total, with independent limits
+  of 650 code lines (Rust, tests and feature specifications), zero
+  configuration lines, and 250 prose lines (documentation). Count each file
+  once by purpose; do not offset one category with deletions in another. The
+  survey covers a new module and tests, AI projection and regression tests,
+  exports, one behavioural suite and five documentation updates including
+  ADR-0010. No comparable budget-revision history was identified. Any increase
+  requires approval; ExecPlan maintenance consumes none of these budgets.
 - Interface: if implementation appears to require changing the public shape of
   `ReviewComment`, `ReviewCommentGateway`, or any other type currently
   re-exported from `src/lib.rs`, stop and escalate. Adding fields to public
@@ -194,14 +199,14 @@ that adapters in TUI, AI summary, export, and persistence will consume).
 - Semantics: if the aggregation cannot satisfy both the roadmap shortcut
   (`in_reply_to_id.unwrap_or(id)`) and the ADR-010 invariant (top-most root for
   nested replies) without choosing one over the other, stop and document the
-  competing contract options before proceeding. (Expectation: the two are
-  identical for REST-sourced data; the shortcut is the operational form.)
+  competing contract options before proceeding. The orphan mismatch is now
+  documented in the Conformance basis and must be approved before Stage A.
 - Dependencies: if a new external dependency is required, stop and escalate.
 - Iterations: if `make lint` or `make test` still fails after three focused
   fix cycles, stop and escalate with logs and the current diff.
 - Validation: if `make fmt`, `make markdownlint`, `make nixie`,
-  `make check-fmt`, `make lint`, or `make test` fail after three focused fix
-  cycles, stop and escalate.
+  `make check-fmt`, `make lint`, `make typecheck`, or `make test` fail after
+  three focused fix cycles, stop and escalate.
 - Refactor reach: if extracting the new aggregate from the existing
   `build_discussion_threads` function in
   `src/ai/pr_discussion_summary/threads.rs` requires changing the prompt
@@ -224,9 +229,8 @@ that adapters in TUI, AI summary, export, and persistence will consume).
   `build_discussion_threads` over a fixture that exercises the risky edges —
   `None` timestamps mixed with `Some`, identical `created_at` across two
   comments, a reply pre-dating its root, and a nested-style reply chain. Only
-  then lift the existing logic verbatim into the new module and have
-  `build_discussion_threads` call the new aggregate, decorated with
-  prompt-specific projections.
+  then share root reconstruction while retaining explicit AI ordering in
+  `build_discussion_threads`. Verify provider input and rendered prompt too.
 - Risk: a thread keyed `N` today may be re-keyed `M` on a later sync.
   Concretely, a reply with `in_reply_to_id: Some(999)` is an orphan today (root
   keyed `7`), and tomorrow's sync brings in comment `999` so the same
@@ -274,11 +278,18 @@ that adapters in TUI, AI summary, export, and persistence will consume).
 
 ## Progress
 
+- [x] (2026-11-30) Rebase the plan-only commit onto the fetched PR target;
+      inspect current AI ordering, model exports, validation and TUI consumers.
+- [x] (2026-11-30) Refresh ordering and orphan evidence requirements, canonical
+      ADR paths, current exports and validation commands.
+- [ ] Obtain approval of this refreshed plan, including the explicit roadmap
+      deviations. No aggregate implementation is authorized by this revision.
+
 - [ ] (YYYY-MM-DD HH:MMZ) Read `docs/roadmap.md`,
-      `docs/adr-010-close-review-adapter-capability-gap.md`,
-      `docs/adr-005-cross-surface-library-first-delivery.md`,
-      `docs/adr-001-incremental-sync-for-review-comments.md`,
-      `docs/adr-008-pr-discussion-summary-contract.md`, and
+      `docs/adrs/adr-0010-close-review-adapter-capability-gap.md`,
+      `docs/adrs/adr-0005-cross-surface-library-first-delivery.md`,
+      `docs/adrs/adr-0001-incremental-sync-for-review-comments.md`,
+      `docs/adrs/adr-0008-pr-discussion-summary-contract.md`, and
       `docs/frankie-design.md` § 6.6.1.3.
 - [ ] (YYYY-MM-DD HH:MMZ) Confirm the current baseline: thread reconstruction
       lives only in `src/ai/pr_discussion_summary/threads.rs`; no
@@ -307,14 +318,37 @@ that adapters in TUI, AI summary, export, and persistence will consume).
       `docs/developers-guide.md`, and mark item 2.1.3 done in
       `docs/roadmap.md`.
 - [ ] Stage E: run the full validation suite (`make fmt`, `make markdownlint`,
-      `make nixie`, `make check-fmt`, `make lint`, `make test`) and
+      `make nixie`, `make check-fmt`, `make lint`, `make typecheck`, `make
+      test`) and
       `coderabbit review --agent` for the milestone closeout.
 
 ## Surprises & discoveries
 
-- (To be filled in as work proceeds.)
+- (2026-11-30) Rebased onto `2b95a19ba26cec1fea76c55afaa557470628a001`.
+  The AI builder orders threads by numeric root ID and sorts the root together
+  with replies. Public root-first storage cannot be substituted directly.
+- (2026-11-30) ADR paths moved to `docs/adrs/adr-000N-*.md`; roadmap 3.3.3
+  already supplies `ReviewViewRef`. `service_validation.rs` owns draft-ID
+  validation, which must continue rejecting an absent orphan parent ID.
+- (2026-11-30) CodeGraph tools were unavailable and Leta did not resolve the
+  builder symbol. Source inspection supplied the traceability below.
+- (2026-11-30) Full validation exposed an unused `bubbletea-widgets`
+  dependency, which also pulled in the obsolete `xcb` dependency. Review
+  maintenance removes that dependency and its unused transitive lock entries,
+  and corrects the design's current dependency inventory. This is independent
+  of the still-unapproved aggregate implementation and adds no dependency.
 
 ## Decision log
+
+- Decision (2026-11-30): preserve the existing AI prompt's numeric root ordering
+  and chronological full-comment ordering in its projection. Public root-first
+  storage and earliest-timestamp thread ordering remain separate contracts.
+  This projection is required by observable prompt behaviour, not a temporary
+  source-API compatibility shim.
+- Decision (2026-11-30): explicitly seek approval for orphan re-rooting and
+  resolution-status deferral rather than claiming literal roadmap conformance.
+  Stage D must reconcile the approved wording in the roadmap and ADR-0010
+  before marking 2.1.3 complete. No upstream document changes in this plan PR.
 
 - Decision (2026-06-02): place the new aggregate in a top-level
   `frankie::review` module rather than extending `frankie::github`. Rationale:
@@ -331,9 +365,9 @@ that adapters in TUI, AI summary, export, and persistence will consume).
   input slice) at a missing parent rather than at themselves, breaking the
   orphaned-reply acceptance test; the literal form would also silently degrade
   if the same aggregate were later fed nested-reply data from GraphQL
-  `PullRequestReviewThread` in 2.1.4. The fix-point walk preserves correctness
-  in both cases, terminates in one hop for REST-sourced data, and matches the
-  AI summary code that the delegation in Stage B must remain identical to.
+  `PullRequestReviewThread` in 2.1.4. The 2026-11-30 decision clarifies this
+  historical rationale: the walk matches existing AI grouping for unique-ID,
+  acyclic inputs, but differs from the shortcut for orphan inputs.
 - Decision (2026-06-02): omit any resolution-status field from `ReviewThread`
   in 2.1.3. Rationale: every value Frankie could populate today would be
   "unknown / open"; advertising `Open`/`Resolved` variants would let consumers
@@ -385,7 +419,7 @@ that adapters in TUI, AI summary, export, and persistence will consume).
   verification status injection) that do not belong in the host-neutral
   `ReviewThread`. Lift the threading logic, not the projection.
 - Decision (2026-06-02): reduce the `rstest-bdd` suite to one host-neutral
-  boundary scenario, and move the remaining acceptance cases into parameterised
+  boundary scenario, and move the remaining acceptance cases into parameterized
   `rstest` unit cases. Rationale: the BDD layer's load-bearing job here is to
   *prove the host-neutral boundary* — a feature file that imports only
   `frankie::review` and `frankie::github` is structural evidence that the
@@ -395,7 +429,9 @@ that adapters in TUI, AI summary, export, and persistence will consume).
 
 ## Outcomes & retrospective
 
-- (To be filled in at completion.)
+- The 2026-11-30 refresh remains plan-only. Implementation, the proposed tests
+  and upstream contract reconciliation remain pending approval. Rebase replay
+  preserved the original plan commit exactly; no runtime files were changed.
 
 ## Context and orientation
 
@@ -404,8 +440,8 @@ new to the codebase can find the work without prior context.
 
 ### Current raw transport
 
-`src/github/models/mod.rs` defines `ReviewComment` (lines 47–75). The struct
-carries `id: u64`, `body: Option<String>`, `author: Option<String>`,
+`src/github/models/mod.rs` defines `ReviewComment`. The struct carries
+`id: u64`, `body: Option<String>`, `author: Option<String>`,
 `file_path: Option<String>`, `line_number: Option<u32>`,
 `original_line_number: Option<u32>`, `diff_hunk: Option<String>`,
 `commit_sha: Option<String>`, `in_reply_to_id: Option<u64>`,
@@ -429,8 +465,8 @@ aggregate tests.
 ### Current thread reconstruction (to be reused)
 
 `src/ai/pr_discussion_summary/threads.rs` builds `DiscussionThread` values from
-`PrDiscussionSummaryRequest::review_comments()`. The relevant logic spans lines
-40–101 and is reproduced here so the implementer can compare it against the new
+`PrDiscussionSummaryRequest::review_comments()`. The membership-filtered parent
+walk is reproduced here so the implementer can compare it against the new
 aggregate when extracting:
 
 ```rust
@@ -454,10 +490,12 @@ for comment in request.review_comments() {
 }
 ```
 
-Replies sort by `(created_at.as_deref(), id)` (line 72). The PR-summary code
-also injects `verification_status` per comment and a fall-back
-`(general discussion)` file path. Those projections belong to the AI module and
-must not leak into the host-neutral `ReviewThread`.
+The outer `BTreeMap` emits threads by numeric root ID. All comments, including
+roots, sort by `(created_at.as_deref(), id)`; `None` precedes `Some`, and
+strings compare lexically without timestamp parsing. A root is not necessarily
+first. The PR-summary code also injects `verification_status` per comment and a
+fall-back `(general discussion)` file path. Those projections belong to the AI
+module and must not leak into the host-neutral `ReviewThread`.
 
 ### Current persistence
 
@@ -472,9 +510,10 @@ keeps it that way: the aggregate is computed in memory.
 
 ### Current consumers of `ReviewComment`
 
-The exhaustive map (from the codebase survey):
+The relevant consumer map (refreshed against the target):
 
-- AI: `src/ai/pr_discussion_summary/{model,service,threads}.rs`,
+- AI:
+  `src/ai/pr_discussion_summary/{model,service,service_validation,threads}.rs`,
   `src/ai/comment_rewrite/model.rs`.
 - Gateway: `src/github/gateway/review_comments/mod.rs`,
   `src/github/gateway/mod.rs`.
@@ -483,8 +522,8 @@ The exhaustive map (from the codebase survey):
   `src/tui/app/{mod,navigation,verification_handlers,verification_state}.rs`,
   `src/tui/state/{filter_state,diff_context}.rs`.
 - Verification: `src/verification/service.rs`.
-- CLI:
-  `src/cli/{review_tui,export_comments,verify_resolutions,summarize_discussions}.rs`.
+- CLI: `src/cli/review_tui.rs`, `src/cli/export_comments.rs`,
+  `src/cli/verify_resolutions.rs` and `src/cli/summarize_discussions.rs`.
 - Export: `src/export/{model,ordering}.rs`.
 - Reply template: `src/reply_template/mod.rs`.
 - Time travel: `src/time_travel/mod.rs`.
@@ -492,6 +531,31 @@ The exhaustive map (from the codebase survey):
 Only the AI summary module will switch to the new aggregate in this slice. The
 other consumers stay on the flat `Vec<ReviewComment>` for now; future roadmap
 items may migrate them on their own timelines.
+
+### Current model exports and TUI surfaces
+
+`src/github/models/mod.rs` defines the raw `ReviewComment`; both
+`src/github/mod.rs` and `src/lib.rs` re-export it. The model test fixtures in
+`src/github/models/test_support.rs` require the existing `test-support`
+feature; the development self-dependency already enables it. Public doctests
+should construct `ReviewComment` with `Default` rather than import fixtures.
+
+`src/ai/pr_discussion_summary/model.rs` defines `ReviewView`, `ReviewViewRef`,
+and `DiscussionSummaryItem::view_ref`. Its module and `src/ai/mod.rs` export
+these alongside `FrankieDeepLink` from `deep_link.rs`. These are existing
+contracts, not future 3.3.3 work. `service.rs::group_summary_items` constructs
+`ReviewViewRef::comment_detail` from the observed root comment ID. Keep this
+conversion from `thread.root().id`; do not add a numeric accessor to opaque
+`ReviewThreadId` or import AI types into `frankie::review`.
+
+`src/tui/components/review_list.rs::ReviewListViewContext` holds a raw comment
+slice with filtered indices and cursor state. `src/tui/app/storage.rs` is not
+an entrypoint: storage remains `src/tui/storage.rs`. Summary navigation uses
+`src/tui/app/pr_discussion_summary_state.rs::selected_view_ref` and
+`open_selected_pr_discussion_summary_link` in
+`src/tui/app/pr_discussion_summary_handlers.rs`, which selects the raw comment
+by `view_ref.comment_id`. Preserve these paths, the existing summary component
+and navigation tests; no TUI migration belongs to this slice.
 
 ### Current public surface
 
@@ -513,7 +577,8 @@ slots in as a peer.
   with no public `u64` constructor and no `as_u64()` accessor. Derives `Debug`,
   `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, and `Ord`.
   Implements `Display` for log rendering. Only the aggregate produces instances.
-- `pub fn aggregate_review_threads(comments: &[ReviewComment]) -> Vec<ReviewThread>`
+- `pub fn aggregate_review_threads(comments: &[ReviewComment]) ->
+  Vec<ReviewThread>`
 
 `ReviewThread` invariants enforced by construction: `comments()` is non-empty,
 position 0 is the root (`in_reply_to_id` is `None` or points outside the
@@ -524,6 +589,91 @@ status is deliberately absent (see Decision Log).
 The exact names may be adjusted during implementation, but they must live in
 `frankie::review` and must not require any TUI, AI, persistence, or networking
 import to use.
+
+## Conformance basis
+
+The baseline is fetched `origin/main` at
+`2b95a19ba26cec1fea76c55afaa557470628a001` (2026-11-30 inspection). The
+governing artefacts are `docs/roadmap.md` item 2.1.3,
+`docs/adrs/adr-0010-close-review-adapter-capability-gap.md` contract invariants,
+`docs/adrs/adr-0005-cross-surface-library-first-delivery.md`,
+`docs/adrs/adr-0008-pr-discussion-summary-contract.md`, and
+`docs/frankie-design.md` section 6.6.1.3 at that revision. There is no separate
+terms-of-reference document for this task.
+
+- RT-BOUNDARY: ADR-0005 and ADR-0010 require a host-neutral public aggregate.
+  Stages A and C discharge this through crate-root/module imports, Rustdoc
+  examples and the single behavioural boundary witness.
+- RT-ORDER: preserve the observable AI contract from
+  `threads.rs::build_discussion_threads` through
+  `service.rs::summarize_with_provider` and `openai_protocol.rs::build_prompt`.
+  Stages A.5 and B require the structured golden and prompt-order assertions;
+  Stage C separately verifies root-first public ordering.
+- RT-ORPHAN: preserve the observed-root policy demonstrated by
+  `build_discussion_threads_treats_orphan_reply_as_its_own_root` in
+  `threads.rs`. Stages A, B and C require the orphan, descendant, re-rooting
+  and provider validation cases. `service_validation.rs::validate_drafts` must
+  reject a draft naming missing parent `999` while accepting observed root `7`.
+- RT-APPROVAL: roadmap 2.1.3 still names thread status and the literal fallback.
+  Deferring status and choosing observed orphan roots are proposed deviations,
+  not already-approved requirements. Approve or revise both before Stage A;
+  Stage D reconciles the roadmap and ADR before closing the item.
+
+## Verification plan
+
+For unique-ID acyclic input, following an available parent strictly advances
+along a finite chain. Its terminal ingested comment is the observed root;
+membership filtering makes an absent parent terminate at the last available
+comment. This termination argument does not cover cycles. Duplicate IDs and
+cycles require an explicit policy decision before Stage A; an implementation
+must not hang or silently discard distinct payloads to claim totality.
+
+RT-ORDER has two independent obligations. Public output contains each input
+comment unchanged exactly once, its root at position 0, sorted replies, and
+threads ordered by minimum timestamp then root ID. AI output retains numeric
+root order, chronological full-comment order, aligned related IDs, normalized
+bodies, verification annotations and path fallback. Stage C parameterized cases
+and generated permutations verify the former; the Stage A.5 golden and prompt
+regression verify the latter. Mutating root placement, the timestamp comparison
+or outer ordering must make the respective test fail.
+
+RT-ORPHAN uses explicit witnesses `7 -> 999`, `8 -> 7`, another orphan naming
+`999`, and a second snapshot containing `999`. Assert lossless raw parent
+metadata, distinct observed roots where appropriate, and changed identity on
+parent arrival. The service test accepts draft root `7` and rejects `999`;
+removing membership filtering must fail the test. Preserve the existing
+unknown-root and missing-rationale tests, since empty or invalid provider
+outputs are a separate validation boundary.
+
+The property generator covers up to 16 unique comments, root-only, nested and
+orphan classes, absent/equal timestamps, and generated permutations. Compare
+full values, not only counts or ID sets. Require explicit class witnesses and
+record the random seed on failure. This is sampled evidence, not a proof over
+all graphs. Assumptions are Rust's documented `Option`/string tuple ordering
+and lossless `Clone`/equality on `ReviewComment`; no timestamp normalization or
+network service is part of this algorithm.
+
+Run focused evidence using this command, then `cargo test --doc` and the full
+sequential Make gates below:
+
+```bash
+cargo nextest run --all-features -E \
+  'test(review_thread) | test(build_discussion_threads) | test(summarize_with_provider) | test(build_prompt)'
+```
+
+Each selected test must actually execute; zero selected tests are not a pass.
+RT-BOUNDARY additionally requires source inspection for forbidden imports: a
+passing behavioural test alone cannot prove dependency direction. All these
+artefacts are planned, not implemented or discharged by this documentation-only
+revision.
+
+Each Stage A–E is a coherent plateau: run its focused evidence and the required
+commit gates, check its assigned requirements above, and retain a green commit
+before advancing. A failure leaves the stage incomplete; preserve logs and
+revert only its owned change if recovery is needed. Stage A leaves consumers
+unchanged; A.5 establishes the oracle; B preserves prompt behaviour; C
+completes boundary evidence; D reconciles approved documentation; E closes
+review.
 
 ## Plan of work
 
@@ -538,7 +688,7 @@ Implement `aggregate_review_threads` as a pure function. The function builds a
 `BTreeMap<u64, &ReviewComment>` index over the input, computes the stable root
 key for each comment by walking the parent chain to a fix-point — stopping when
 `in_reply_to_id` is `None` or the parent is absent from the index — groups
-references by root, sorts each group by
+references by root, places each root first, sorts the remaining replies by
 `(comment.created_at.as_deref(), comment.id)`, and yields `ReviewThread` values
 in `(earliest_created_at, root_id)` order. The function clones underlying
 `ReviewComment` values into the aggregate so the return type owns its data
@@ -553,6 +703,10 @@ should assert deterministic outputs. The Rustdoc for `aggregate_review_threads`
 must call out the orphan re-rooting hazard explicitly (a thread keyed `N` today
 may be keyed `M` after a future sync brings the missing parent in).
 
+Before production changes, add the smallest Stage C root/reply/orphan tests and
+run them to record the expected missing-API failure. Implement to green; Stage
+C expands coverage rather than postponing all tests until after code.
+
 Stage A finishes with the new module compiling, the re-exports landing, and no
 behaviour change in consumers because none has been wired yet.
 
@@ -566,16 +720,30 @@ missing), one reply whose `created_at` pre-dates its root (simulating clock
 skew), and one nested-style reply chain (comment A is reply to B is reply to C,
 even though REST does not produce such chains today; the existing transitive
 walk must reduce it to root C). Assert the full `Vec<DiscussionThread>` shape —
-root id, ordered `related_comment_ids`, file path, and per-comment
-author/body/created_at — as a structured equality check (not a snapshot, so
-failure messages are diff-able).
+root payload, ordered `related_comment_ids`, file path, and per-comment
+author/body/created_at/is_root/verification_status — as a structured equality
+check (not a snapshot, so failure messages are diff-able).
+
+Name the test `build_discussion_threads_preserves_ordering_golden`. Include
+multiple roots whose numeric order disagrees with earliest timestamp order,
+equal timestamps with reversed IDs, blank bodies, missing paths, verification
+results, and orphan `7 -> 999` with a descendant `8 -> 7`. Include a second
+orphan pointing to `999` to prove these observed roots are not merged. Record
+expected values independently of the production grouping algorithm.
+
+Extend `openai_tests.rs::build_prompt_serializes_thread_context` with an exact
+prompt-order assertion over the same fixture. The provider receives the builder
+sequence in `service.rs::summarize_with_provider`; final file/severity sorting
+in `group_summary_items` cannot prove prompt ordering was preserved.
 
 The Stage A.5 test must:
 
 1. Pass on the current code before any change in this slice.
 2. Fail when an unrelated micro-edit is made to the comparison key inside
    `build_discussion_threads` (sanity check: swap `created_at` and `id` in the
-   sort tuple and confirm the test goes red, then revert).
+   sort tuple and confirm the test goes red, then revert). Separately force
+   root-first AI comments and chronological outer thread order; each mutation
+   must fail its respective assertion before being reverted.
 3. Remain in the suite after Stage B as the load-bearing regression gate.
 
 If step 2 does not fail the test, the fixture is not tricky enough and the
@@ -588,17 +756,29 @@ call to `crate::review::aggregate_review_threads(request.review_comments())`.
 The AI module then iterates the resulting `Vec<ReviewThread>` and builds its
 existing `DiscussionThread` projections from each one (root comment, normalized
 body, verification status, related comment IDs, general-discussion file
-fallback).
+fallback). Explicitly sort the AI projections by `root_comment.id` and sort all
+comments within each projection by `(created_at.as_deref(), id)` before building
+`related_comment_ids`. Do not reuse the public aggregate's outer order or
+assume its root-first `comments()` order is the prompt order.
+
+Add `summarize_with_provider_validates_orphan_root` in `service.rs` using its
+existing stub provider. For input `7 -> 999`, a draft naming root `7` must
+succeed and retain related ID `7` plus `ReviewViewRef::comment_detail(7)`; a
+draft naming absent parent `999` must fail with `IntakeError::Api`. Exercise
+`service_validation.rs::validate_drafts` through `summarize_with_provider`, so
+reconstruction and validation cannot accidentally disagree. Retain the existing
+`build_discussion_threads_treats_orphan_reply_as_its_own_root` and
+`summarize_with_provider_rejects_unknown_root_id` assertions.
 
 Keep the file path under 400 lines. Move the prompt-specific helpers
 (`normalized_body`, the `GENERAL_DISCUSSION_FILE_PATH` fallback, and
 verification injection) into the same file or a focused submodule, but do not
 promote them to the public surface.
 
-The existing unit tests in `src/ai/pr_discussion_summary/threads.rs` (lines
-117–238) and the Stage A.5 golden-output regression test must both continue to
-assert the same observable behaviour. Update their imports if necessary but do
-not change their assertions.
+The existing unit tests in `src/ai/pr_discussion_summary/threads.rs` and the
+Stage A.5 golden-output regression test must both continue to assert the same
+observable behaviour. Update their imports if necessary but do not change their
+assertions.
 
 Stage B finishes with the AI summary still emitting identical
 `DiscussionThread` sequences for the same input, now built on top of the shared
@@ -612,11 +792,15 @@ Add `rstest` unit tests under `src/review/tests.rs` (or `src/review/mod.rs`'s
 
 - A single root comment with no replies returns one thread whose `root_id`
   equals the comment's id.
-- A root with two replies returns one thread, comments ordered by
-  `(created_at, id)`, with the root in position 0.
+- A root with two replies returns one thread, root in position 0, and replies
+  ordered by `(created_at, id)` even when a reply predates the root.
 - An orphan reply (a reply whose `in_reply_to_id` is not in the input slice)
   becomes its own single-comment thread, keyed by its own id, not by the
   missing parent id.
+- An orphan with an ingested descendant forms one observed-root thread;
+  separate orphan siblings with the same missing parent remain separate. Adding
+  the missing parent in a second snapshot re-roots the conversation; assert
+  both identities and lossless membership across those snapshots.
 - A nested-style reply chain (A replies to B replies to C, all present in
   the slice) collapses to one thread keyed `C`. This guards the transitive root
   walk and prevents regression to a one-hop shortcut.
@@ -630,13 +814,21 @@ Add `rstest` unit tests under `src/review/tests.rs` (or `src/review/mod.rs`'s
   with zero comments.
 
 Add a `proptest` property at the bottom of the same test module: for any
-randomly generated bundle of comments where each non-root reply points at a
-randomly chosen root from the same bundle, the aggregate is invariant under
-input permutation — that is, sorting the input by any deterministic key yields
-the same `Vec<ReviewThread>` (compared by sequence equality) as processing the
-input in its original order. Use `proptest::collection::vec` with a bounded
-size (e.g. up to 16 comments) and `proptest::strategy::Strategy` for the
-timestamp choices to keep the search space tractable.
+generated bundle with unique IDs and acyclic parent links, including roots,
+nested chains and missing parents, the aggregate is invariant under input
+permutation — that is, a generated shuffle of the same input yields the same
+`Vec<ReviewThread>` (compared by sequence equality) as processing the input in
+its original order. Use `proptest::collection::vec` with a bounded size (e.g.
+up to 16 comments) and `proptest::strategy::Strategy` for the timestamp choices
+to keep the search space tractable.
+
+Require witnesses for empty input, complete threads, orphan descendants, equal
+and absent timestamps. Record which classes were exercised; do not filter away
+orphans. A mutation replacing membership-filtered roots with the literal
+shortcut must fail. Duplicate IDs and cyclic parents are outside the proven
+input domain: settle their deterministic handling before implementing the
+public function; stop for approval if that requires changing its signature. The
+existing unbounded walk must not silently be advertised as total on cycles.
 
 Add one behavioural scenario in `tests/review_thread_aggregate_bdd.rs` with a
 companion `tests/features/review_thread_aggregate.feature`. The single
@@ -646,6 +838,18 @@ small mixed input — one root with one reply and one orphan reply — and asser
 both thread count and root id. The duplicated coverage from earlier drafts of
 this plan moves into the `rstest` unit list above; the BDD layer is the
 boundary witness, not a second coverage tier.
+
+The proposed feature is:
+
+```gherkin
+Feature: Host-neutral review thread aggregation
+  Scenario: A host groups complete and orphaned conversations
+    Given a root 1, its reply 2, and orphan 7 replying to missing 999
+    When the host aggregates the raw comments through the public review API
+    Then the observed roots are 1 and 7
+    And root 1 precedes reply 2 in its lossless conversation
+    And orphan 7 retains its raw missing-parent metadata
+```
 
 The behavioural file must not import `frankie::tui`, `frankie::ai`,
 `frankie::persistence`, or `frankie::verification`. If it can, the
@@ -675,17 +879,20 @@ host-neutral review aggregates and that `frankie::ai::pr_discussion_summary`,
 `frankie::tui`, and any future persistence projection consume rather than own
 these types. Document the deliberate absence of a standalone CLI mode.
 
-Mark roadmap item 2.1.3 as done in `docs/roadmap.md` only after every
-validation gate has passed.
+Reconcile the approved orphan and deferred-status interpretation with
+`docs/adrs/adr-0010-close-review-adapter-capability-gap.md` and the roadmap;
+leave 2.1.3 unchecked if either decision remains unapproved. Then mark roadmap
+item 2.1.3 as done in `docs/roadmap.md` only after every validation gate has
+passed.
 
 ### Stage E: close out with CodeRabbit review
 
 After Stage D's documentation lands and all `make` gates pass, request a
 `coderabbit review --agent` pass over the branch. Resolve every concern before
 marking the milestone complete. If CodeRabbit surfaces a concern that would be
-caught by `make check-fmt`, `make lint`, or `make test`, treat that as a
-process failure — re-run the deterministic gates first and fix the underlying
-issue in code, not by silencing the lint.
+caught by `make check-fmt`, `make lint`, `make typecheck`, or `make test`,
+treat that as a process failure — re-run the deterministic gates first and fix
+the underlying issue in code, not by silencing the lint.
 
 ## Concrete steps
 
@@ -716,6 +923,16 @@ make check-fmt 2>&1 | tee /tmp/2-1-3-check-fmt-frankie-$(git branch --show-curre
 ```bash
 set -o pipefail
 make lint 2>&1 | tee /tmp/2-1-3-lint-frankie-$(git branch --show-current).out
+```
+
+```bash
+set -o pipefail
+make typecheck 2>&1 | tee /tmp/2-1-3-typecheck-frankie-$(git branch --show-current).out
+```
+
+```bash
+set -o pipefail
+cargo test --doc 2>&1 | tee /tmp/2-1-3-doctests-frankie-$(git branch --show-current).out
 ```
 
 ```bash
@@ -751,11 +968,13 @@ Quality criteria:
 
 - Tests: new aggregate behaviour fully covered by unit, property, and
   behavioural tests; existing AI summary behaviour unchanged.
-- Lint and typecheck: `make check-fmt`, `make lint`, and `cargo doc --no-deps`
-  succeed without warnings (the `RUSTFLAGS="-D warnings"` policy already
-  promotes any warning to a failure).
-- Performance: not a perf-critical path. Aggregation is `O(N log N)` over the
-  input slice for sorting; no benchmark gate is required at this slice.
+- Lint and typecheck: `make check-fmt`, `make lint`, `make typecheck`,
+  and `cargo doc --no-deps` succeed without warnings (the
+  `RUSTFLAGS="-D warnings"` policy already promotes any warning to a failure).
+- Performance: not a perf-critical path. Sorting is `O(N log N)`; repeated
+  parent walks can be quadratic in chain length (with map lookup costs). Do not
+  claim the sorting bound for the whole algorithm without memoized root
+  resolution. No benchmark gate is required for this slice.
 - Security: no new dependency, no new surface that handles credentials.
 
 Quality method: the deterministic gates above plus a
@@ -768,18 +987,18 @@ input produces the same `Vec<ReviewThread>`. Re-running the test gates is a
 no-op. There is no persistence change in this slice, so no migration needs to
 be rolled back.
 
-If implementation needs to abort mid-Stage, the safe rollback is to revert the
-unmerged commits with `git restore --source=HEAD~1 -- <paths>` and re-run
-`make test`. Do not amend published commits.
+If implementation needs to stop mid-stage, preserve its diff and logs first.
+Revert only the owned stage commit with `git revert COMMIT`, review that patch,
+and rerun the gates. Do not discard unrelated work or amend published commits.
 
-## Artifacts and notes
+## Artefacts and notes
 
 Once implementation begins, capture for the Outcomes section:
 
-- The final public API signatures of `ReviewThread`, `ReviewThreadStatus`,
+- The final public API signatures of `ReviewThread`,
   `ReviewThreadId`, and `aggregate_review_threads` exactly as shipped.
 - A short transcript of the behavioural test run for one happy and one
-  unhappy scenario.
+  orphan boundary witness.
 - A short transcript showing the AI summary test suite still green after
   Stage B.
 
@@ -841,11 +1060,11 @@ impl ReviewThread {
 ///
 /// The stable thread root key is computed by walking the `in_reply_to_id`
 /// chain to a fix-point, stopping when `in_reply_to_id` is `None` or the
-/// parent is not in `comments`. For REST-sourced data the walk terminates
-/// after at most one hop, equivalent to the roadmap's named shortcut
+/// parent is not in `comments`. For complete one-level REST data this agrees with the roadmap shortcut
 /// `in_reply_to_id.unwrap_or(id)`. Orphan replies whose root is not
-/// present in `comments` become their own degenerate single-comment
-/// threads.
+/// present in `comments` become observed roots; any ingested descendants
+/// join their thread. Separate orphans naming the same absent parent remain
+/// separate threads. This policy requires approval as a roadmap clarification.
 ///
 /// # Orphan re-rooting hazard
 ///
@@ -866,7 +1085,7 @@ re-exports. The exact lines are added next to the existing
 because it is not introduced in this slice.
 
 No `Cargo.toml` changes. No new external dependencies. Existing
-`proptest = "1.10.0"` and `rstest = "0.22.0"` cover the test side.
+`proptest = "1.10.0"` and `rstest = "0.27.0"` cover the test side.
 
 ## Revision note
 
@@ -894,7 +1113,7 @@ No `Cargo.toml` changes. No new external dependencies. Existing
     representation can diverge from "GitHub comment id" later without a
     SemVer break. Affected sections: Decision Log, Recommended target
     shape, Interfaces and dependencies.
-  - Privatised `ReviewThread`'s fields and added accessor methods so the
+  - Privatized `ReviewThread`'s fields and added accessor methods so the
     aggregate's invariants (non-empty conversation, root in position 0)
     are enforced by construction. Affected sections: Constraints,
     Recommended target shape, Interfaces and dependencies.
@@ -905,3 +1124,13 @@ No `Cargo.toml` changes. No new external dependencies. Existing
   - Added an orphan-re-rooting hazard call-out to the public Rustdoc, the
     users-guide section, and the Risks list. Affected sections: Risks,
     Stage A, Interfaces and dependencies, Stage D.
+
+- (2026-11-30) Refreshed against target `2b95a19` after a conflict-free rebase.
+  Updated ADR paths, model exports and existing TUI references; separated
+  public ordering from AI prompt ordering, added orphan validation traceability
+  and explicit approval gaps, and added verification and typecheck/doctest
+  gates. This remains a documentation-only draft; Stages A–E remain
+  unimplemented.
+- (2026-11-30) Recorded incidental dependency cleanup required by the review
+  validation run. The plan remains pre-implementation; the accompanying
+  manifest, lockfile and design maintenance does not deliver roadmap 2.1.3.

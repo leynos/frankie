@@ -654,7 +654,9 @@ The application operates within the following technical boundaries:
 
 **Dependencies:**
 
-- **System Dependencies**: bubbletea-rs 0.0.9, bubbletea-widgets 0.1.12
+- **System Dependencies**: bubbletea-rs 0.0.9 and crossterm
+- **TUI Components**: Frankie implements its review list, detail, and help
+  components in the application; it does not depend on bubbletea-widgets.
 - **External Dependencies**: octocrab 0.44.1 for GitHub API integration
 - **Integration Requirements**: GitHub API authentication and rate
   limiting
@@ -1305,12 +1307,12 @@ services.
 
 ### 3.2.1 Core Tui Framework
 
-| Framework         | Version | Purpose                 | Justification                                                                      |
-| ----------------- | ------- | ----------------------- | ---------------------------------------------------------------------------------- |
-| bubbletea-rs      | 0.0.9   | Terminal User Interface | Model-View-Update pattern with async command support and rich styling capabilities |
-| bubbletea-widgets | 0.1.12  | UI Components           | Reusable TUI components ported from Charmbracelet's Go bubbles                     |
-| lipgloss-extras   | 0.1.1   | Styling System          | Terminal styling and layout capabilities                                           |
-| crossterm         | Latest  | Cross-platform Terminal | Low-level terminal manipulation and event handling                                 |
+| Framework          | Version | Purpose                 | Justification                                                                    |
+| ------------------ | ------- | ----------------------- | -------------------------------------------------------------------------------- |
+| bubbletea-rs       | 0.0.9   | Terminal User Interface | Model-View-Update event loop with async command support                          |
+| Frankie components | In-tree | UI Components           | Review list, comment detail, and help components maintained with the application |
+| crossterm          | 0.29    | Cross-platform Terminal | Low-level terminal manipulation and event handling                               |
+| Frankie styling    | In-tree | Styling System          | Syntax colouring and ANSI-aware rendering in application components              |
 
 **Framework Selection Rationale:**
 
@@ -1361,9 +1363,7 @@ services.
 [dependencies]
 # TUI Framework
 bubbletea-rs = "0.0.9"
-bubbletea-widgets = "0.1.12"
-lipgloss-extras = { version = "0.1.1", features = ["full"] }
-crossterm = "0.28"
+crossterm = "0.29"
 
 #### GitHub API Integration
 octocrab = "0.44.1"
@@ -2472,9 +2472,10 @@ automation.
 The architecture follows a layered approach with clear separation of concerns:
 
 **Presentation Layer**: Terminal User Interface built using the
-Model-View-Update pattern with async command support and rich styling
-capabilities through lipgloss-extras. The TUI provides keyboard-driven
-navigation optimized for developer workflows.
+Model-View-Update pattern with async command support. Frankie maintains its
+review components and ANSI-aware rendering in-tree; syntax colouring uses
+syntect. The TUI provides keyboard-driven navigation optimized for developer
+workflows.
 
 **Business Logic Layer**: Core application logic manages repository discovery,
 review intake, thread and anchor derivation, time-travel context, verification,
@@ -2498,12 +2499,12 @@ retain canonical task and review workflow state.
 
 Table: Component responsibilities and integrations.
 
-| Component Name         | Primary Responsibility                                                                                | Key Dependencies                           | Integration Points                                  |
-| ---------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------- |
-| TUI Controller         | User interface management and event handling                                                          | bubbletea-rs, bubbletea-widgets, crossterm | All business logic components                       |
-| Repository Manager     | GitHub repository discovery and metadata management                                                   | octocrab, git2                             | GitHub API, Local Git repositories                  |
-| Review Processor       | GitHub review intake, thread and anchor synthesis, context generation, and reply/export orchestration | octocrab, git2, syntect, diesel            | Repository Manager, Database Layer, embedding hosts |
-| AI Integration Service | OpenAI Codex CLI command execution and response processing                                            | Process execution, JSON parsing            | Review Processor, File System                       |
+| Component Name         | Primary Responsibility                                                                                | Key Dependencies                | Integration Points                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------- |
+| TUI Controller         | User interface management and event handling                                                          | bubbletea-rs, crossterm         | All business logic components                       |
+| Repository Manager     | GitHub repository discovery and metadata management                                                   | octocrab, git2                  | GitHub API, Local Git repositories                  |
+| Review Processor       | GitHub review intake, thread and anchor synthesis, context generation, and reply/export orchestration | octocrab, git2, syntect, diesel | Repository Manager, Database Layer, embedding hosts |
+| AI Integration Service | OpenAI Codex CLI command execution and response processing                                            | Process execution, JSON parsing | Review Processor, File System                       |
 
 ### 5.1.3 Data Flow Description
 
@@ -2554,10 +2555,11 @@ coordinating with business logic components. It provides comprehensive event
 handling for keyboard, mouse, window resize, and focus events with memory
 monitoring and gradient rendering capabilities.
 
-**Technologies and Frameworks**: Built on bubbletea-rs 0.0.9 with
-bubbletea-widgets 0.1.12 for reusable components and lipgloss-extras for
-styling. Each component follows the Elm Architecture pattern with init(),
-update(), and view() methods, providing a consistent and predictable API.
+**Technologies and Frameworks**: Built on bubbletea-rs 0.0.9, with review
+components maintained in Frankie's TUI modules. Syntax colouring uses syntect,
+and rendering handles ANSI output in-tree. Each component follows the Elm
+Architecture pattern with init(), update(), and view() methods, providing a
+consistent and predictable API.
 
 **Key Interfaces and APIs**: Implements the Model trait with async command
 support, providing init(), update(), and view() methods. The component exposes
@@ -3219,10 +3221,11 @@ separation of state, logic, and rendering through the bubbletea-rs framework,
 which provides developers with the tools to build interactive terminal
 applications using the Model-View-Update (MVU) architecture pattern.
 
-**Technical Implementation**: Built on bubbletea-rs 0.0.9 with
-bubbletea-widgets 0.1.12 for reusable components and lipgloss-extras for
-styling. Each component follows the Elm Architecture pattern with init(),
-update(), and view() methods, providing a consistent and predictable API.
+**Technical Implementation**: Built on bubbletea-rs 0.0.9, with review
+components maintained in Frankie's TUI modules. Syntax colouring uses syntect,
+and rendering handles ANSI output in-tree. Each component follows the Elm
+Architecture pattern with init(), update(), and view() methods, providing a
+consistent and predictable API.
 
 **Key Responsibilities**:
 
@@ -7344,20 +7347,20 @@ test execution and reporting.
 
 ### 7.1.1 Terminal User Interface Framework
 
-Frankie Goes to Code Review is built using bubbletea-rs, which provides
-developers with the tools to build delightful terminal user interfaces with the
-Model-View-Update pattern, async commands, and rich styling capabilities. The
-application leverages the Rust ecosystem's TUI capabilities to create a
-keyboard-driven interface optimized for developer workflows.
+Frankie Goes to Code Review uses bubbletea-rs for its Model-View-Update event
+loop and async commands. Review components are maintained in Frankie's TUI
+modules. Syntax colouring uses syntect, and rendering handles ANSI output
+in-tree. The application provides a keyboard-driven interface optimized for
+developer workflows.
 
 **Primary UI Technology Stack**:
 
-| Component          | Technology        | Version | Purpose                                                                                     |
-| ------------------ | ----------------- | ------- | ------------------------------------------------------------------------------------------- |
-| Core TUI Framework | bubbletea-rs      | 0.0.9   | Model-View-Update (MVU) architecture pattern for interactive terminal applications          |
-| UI Components      | bubbletea-widgets | 0.1.12  | Rust components for building TUIs with bubbletea-rs, ported from Charmbracelet's Go bubbles |
-| Styling System     | lipgloss-extras   | 0.1.1   | Rich styling capabilities and layout management                                             |
-| Terminal Backend   | crossterm         | Latest  | Cross-platform terminal manipulation and event handling                                     |
+| Component          | Technology      | Version | Purpose                                                         |
+| ------------------ | --------------- | ------- | --------------------------------------------------------------- |
+| Core TUI Framework | bubbletea-rs    | 0.0.9   | Model-View-Update pattern for interactive terminal applications |
+| UI Components      | Frankie modules | In-tree | Review list, comment detail, and help components                |
+| Syntax Colouring   | syntect         | 5.2.0   | Syntax highlighting for code context                            |
+| Terminal Backend   | crossterm       | 0.29    | Cross-platform terminal manipulation and event handling         |
 
 ### 7.1.2 Architecture Pattern
 
@@ -8220,17 +8223,18 @@ prior context while you supply new instructions.
 
 ### 9.1.2 Bubbletea-rs Framework Architecture
 
-Build delightful terminal user interfaces with the Model-View-Update pattern,
-async commands, and rich styling capabilities. Status: Active development. Core
+The TUI uses the Model-View-Update pattern and async commands. Frankie
+maintains its review components in-tree, uses syntect for syntax colouring, and
+handles ANSI output in its rendering code. Status: Active development. Core
 APIs are stabilizing, but some interfaces may still evolve.
 
 **Framework Ecosystem**:
 
-| Component         | Version | Purpose                                                                                     |
-| ----------------- | ------- | ------------------------------------------------------------------------------------------- |
-| bubbletea-rs      | 0.0.9   | Core TUI framework with MVU pattern                                                         |
-| bubbletea-widgets | 0.1.12  | Rust components for building TUIs with bubbletea-rs, ported from Charmbracelet's Go bubbles |
-| lipgloss-extras   | 0.1.1   | Rich styling capabilities and layout management                                             |
+| Component          | Version | Purpose                               |
+| ------------------ | ------- | ------------------------------------- |
+| bubbletea-rs       | 0.0.9   | Core TUI framework with MVU pattern   |
+| Frankie components | In-tree | Review list, comment detail, and help |
+| syntect            | 5.2.0   | Syntax highlighting for code context  |
 
 **Performance Characteristics**:
 
