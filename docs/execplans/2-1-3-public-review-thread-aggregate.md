@@ -6,6 +6,11 @@ and `Outcomes & Retrospective` must be kept up to date as work proceeds.
 
 Status: DRAFT
 
+The observed-orphan root policy and resolution-status deferral were approved on
+2026-12-03. Approval of those two decisions does not approve the remaining plan
+or start implementation; duplicate-ID and cyclic-parent handling still needs a
+defined policy before Stage A.
+
 `PLANS.md` is not present in the repository root, so no additional
 plan-governance document applies.
 
@@ -44,10 +49,10 @@ Resolution status is intentionally *not* part of the 2.1.3 contract. ADR-010
 states that `is_resolved` reflects the last known resolution status from sync
 data, and Frankie has no sync source today that produces a non-`Unknown` value.
 Adding a tri-state `Open`/`Resolved`/`Unknown` field now would let consumers
-branch on variants that cannot be reached, and would have to be re-shaped when
-2.1.4 wires GitHub GraphQL `PullRequestReviewThread.isResolved` in. Resolution
-status lands in 2.1.4 alongside the API integration that gives it meaning. The
-2.1.3 contract carries only what 2.1.3 can populate correctly.
+branch on variants that cannot be reached. The approved deferral leaves status
+to later native thread metadata work, such as GitHub GraphQL
+`PullRequestReviewThread.isResolved`; it does not commit that work to 2.1.4.
+The 2.1.3 contract carries only what 2.1.3 can populate correctly.
 
 This slice is intentionally about a host-neutral aggregate, not new
 user-visible workflow. No new standalone command-line interface (CLI) mode is
@@ -116,7 +121,7 @@ TUI, AI summary, export, and persistence will consume).
   `frankie::review` and `frankie::github` in scope.
 - `ReviewThread` must encode the thread-root invariants from ADR-010:
   for complete threads, the root has `in_reply_to_id.is_none()`; the observed
-  orphan exception requires the approval recorded below. The stable root key is
+  orphan exception follows the approval recorded below. The stable root key is
   the root comment's `github_comment_id`; for replies (including any nested
   case the API may surface) the stable root key equals the top-most root's
   `github_comment_id`, not the immediate parent.
@@ -126,8 +131,8 @@ TUI, AI summary, export, and persistence will consume).
   does **not** agree for orphans or nested chains. For an orphan `7 -> 999`,
   the proposal preserves the AI builder's observed root `7`, not missing ID
   `999`. Descendants of `7` join its thread; separate orphans naming `999`
-  remain separate observed threads. This is a proposed clarification of the
-  roadmap, requiring approval before implementation (see Conformance basis).
+  remain separate observed threads. The observed-orphan root policy was
+  approved on 2026-12-03 (see Conformance basis).
 - Root-first storage is a public aggregate invariant, not the existing AI
   ordering contract. Store the root at position 0 and sort only the replies by
   `(created_at.as_deref(), id)`. Stage B must explicitly restore AI ordering
@@ -147,9 +152,9 @@ TUI, AI summary, export, and persistence will consume).
   `ReviewThreadStatus` enum, an `is_resolved` field, or any other resolution
   carrier to `ReviewThread` in this slice. The ADR-010 invariant "`is_resolved`
   reflects the last known resolution status from sync data" remains deferred,
-  not satisfied by omission. The proposal places resolution in 2.1.4 alongside
-  GraphQL `PullRequestReviewThread` intake; adding it here would advertise
-  unreachable variants and force a re-shape later.
+  not satisfied by omission. The approved deferral leaves resolution to later
+  native metadata work, without committing it to 2.1.4; adding it here would
+  advertise unreachable variants and force a re-shape later.
 - Raw `ReviewComment` payloads must be preserved losslessly inside the
   aggregate. Store the original `ReviewComment` values verbatim and expose them
   through accessor methods rather than public fields, so the aggregate can
@@ -199,8 +204,9 @@ TUI, AI summary, export, and persistence will consume).
 - Semantics: if the aggregation cannot satisfy both the roadmap shortcut
   (`in_reply_to_id.unwrap_or(id)`) and the ADR-010 invariant (top-most root for
   nested replies) without choosing one over the other, stop and document the
-  competing contract options before proceeding. The orphan mismatch is now
-  documented in the Conformance basis and must be approved before Stage A.
+  competing contract options before proceeding. The observed-orphan exception
+  documented in the Conformance basis was approved on 2026-12-03 and does not
+  require renewed approval. Other semantic departures still require approval.
 - Dependencies: if a new external dependency is required, stop and escalate.
 - Iterations: if `make lint` or `make test` still fails after three focused
   fix cycles, stop and escalate with logs and the current diff.
@@ -242,11 +248,12 @@ TUI, AI summary, export, and persistence will consume).
   as a constraint that 2.1.4 must address explicitly when it introduces
   `ReviewSyncDelta`.
 - Risk: the public `ReviewThread` shape might accidentally bake in fields that
-  belong to 2.1.5 (`ReviewAnchor`) or 2.1.4 (`ReviewSyncDelta`, resolution
-  status). Severity: medium. Likelihood: medium. Mitigation: keep
-  `ReviewThread` minimal — stable root id, root comment, ordered replies — and
-  resist adding anchor, sync, or status hooks even when they "obviously fit".
-  Record forward-compatible extension points in the Decision Log.
+  belong to 2.1.5 (`ReviewAnchor`), 2.1.4 (`ReviewSyncDelta`), or later native
+  metadata work (resolution status). Severity: medium. Likelihood: medium.
+  Mitigation: keep `ReviewThread` minimal — stable root id, root comment,
+  ordered replies — and resist adding anchor, sync, or status hooks even when
+  they "obviously fit". Record forward-compatible extension points in the
+  Decision Log.
 - Risk: existing TUI list and detail rendering paths in
   `src/tui/components/review_list.rs` consume a flat `Vec<ReviewComment>`.
   Switching them to threads in this slice would balloon scope. Severity:
@@ -282,8 +289,11 @@ TUI, AI summary, export, and persistence will consume).
       inspect current AI ordering, model exports, validation and TUI consumers.
 - [x] (2026-11-30) Refresh ordering and orphan evidence requirements, canonical
       ADR paths, current exports and validation commands.
-- [ ] Obtain approval of this refreshed plan, including the explicit roadmap
-      deviations. No aggregate implementation is authorized by this revision.
+- [x] (2026-12-03) Obtain approval for an observed orphan reply to root its own
+      thread and for resolution status to wait for later native metadata work.
+- [ ] Obtain approval of the remaining plan and settle duplicate-ID and
+      cyclic-parent handling. No aggregate implementation is authorized by
+      this revision.
 
 - [ ] (YYYY-MM-DD HH:MMZ) Read `docs/roadmap.md`,
       `docs/adrs/adr-0010-close-review-adapter-capability-gap.md`,
@@ -339,6 +349,14 @@ TUI, AI summary, export, and persistence will consume).
   of the still-unapproved aggregate implementation and adds no dependency.
 
 ## Decision log
+
+- Decision (2026-12-03, user-approved): an observed orphan reply can become
+  the root of its own thread, and resolution status may wait for later native
+  metadata work. This accepts the two contract clarifications requested on
+  2026-11-30; do not request their approval again. It does not fix a release or
+  roadmap item for native metadata, approve malformed-input handling, or
+  authorize implementation of the remaining plan. Stage D still reconciles the
+  upstream roadmap and ADR wording before closing 2.1.3.
 
 - Decision (2026-11-30): preserve the existing AI prompt's numeric root ordering
   and chronological full-comment ordering in its projection. Public root-first
@@ -432,6 +450,9 @@ TUI, AI summary, export, and persistence will consume).
 - The 2026-11-30 refresh remains plan-only. Implementation, the proposed tests
   and upstream contract reconciliation remain pending approval. Rebase replay
   preserved the original plan commit exactly; no runtime files were changed.
+- On 2026-12-03, the user approved observed orphan roots and deferred
+  resolution status. Those decisions are settled; the remaining plan and
+  malformed-input policy remain pending, with no aggregate implementation.
 
 ## Context and orientation
 
@@ -615,9 +636,12 @@ terms-of-reference document for this task.
   and provider validation cases. `service_validation.rs::validate_drafts` must
   reject a draft naming missing parent `999` while accepting observed root `7`.
 - RT-APPROVAL: roadmap 2.1.3 still names thread status and the literal fallback.
-  Deferring status and choosing observed orphan roots are proposed deviations,
-  not already-approved requirements. Approve or revise both before Stage A;
-  Stage D reconciles the roadmap and ADR before closing the item.
+  The user approved observed orphan roots and resolution-status deferral on
+  2026-12-03. These are accepted scope clarifications, with no commitment to
+  deliver native metadata in 2.1.4. Approval of the remaining plan and a policy
+  for duplicate IDs and cycles are still prerequisites to Stage A. Stage D
+  reconciles the roadmap and ADR with the accepted decisions before closing the
+  item.
 
 ## Verification plan
 
@@ -867,10 +891,10 @@ Add a `## Review thread aggregate` section to `docs/users-guide.md` under the
 library API area, including a short code example using
 `use frankie::{ReviewThread, aggregate_review_threads};`. The section must
 state that 2.1.3 deliberately omits resolution status, and that resolution
-status arrives in 2.1.4 alongside the GraphQL `PullRequestReviewThread`
-integration that gives it a non-ambiguous value. The section must also warn
-consumers about the orphan re-rooting hazard so embedders do not silently
-corrupt caches keyed on `ReviewThreadId` across syncs.
+status is deferred to later native thread metadata work without promising a
+specific roadmap item. The section must also warn consumers about the orphan
+re-rooting hazard so embedders do not silently corrupt caches keyed on
+`ReviewThreadId` across syncs.
 
 Add a `## Review thread aggregate boundary` subsection to
 `docs/developers-guide.md`, modelled on the existing "Time-travel service
@@ -881,9 +905,9 @@ these types. Document the deliberate absence of a standalone CLI mode.
 
 Reconcile the approved orphan and deferred-status interpretation with
 `docs/adrs/adr-0010-close-review-adapter-capability-gap.md` and the roadmap;
-leave 2.1.3 unchecked if either decision remains unapproved. Then mark roadmap
-item 2.1.3 as done in `docs/roadmap.md` only after every validation gate has
-passed.
+the two decisions are already approved as of 2026-12-03. Keep 2.1.3 unchecked
+until the approved contract is implemented, upstream wording is reconciled, and
+every validation gate has passed.
 
 ### Stage E: close out with CodeRabbit review
 
@@ -1064,7 +1088,7 @@ impl ReviewThread {
 /// `in_reply_to_id.unwrap_or(id)`. Orphan replies whose root is not
 /// present in `comments` become observed roots; any ingested descendants
 /// join their thread. Separate orphans naming the same absent parent remain
-/// separate threads. This policy requires approval as a roadmap clarification.
+/// separate threads.
 ///
 /// # Orphan re-rooting hazard
 ///
@@ -1134,3 +1158,8 @@ No `Cargo.toml` changes. No new external dependencies. Existing
 - (2026-11-30) Recorded incidental dependency cleanup required by the review
   validation run. The plan remains pre-implementation; the accompanying
   manifest, lockfile and design maintenance does not deliver roadmap 2.1.3.
+- (2026-12-03) Recorded user approval of observed orphan roots and deferral of
+  resolution status to later native metadata work. Removed repeated approval
+  requirements for those decisions and the promise to deliver status in 2.1.4.
+  The remaining plan and malformed-input policy still require agreement;
+  implementation remains unstarted.
