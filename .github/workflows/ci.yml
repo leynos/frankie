@@ -22,7 +22,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+        uses: leynos/shared-actions/.github/actions/setup-rust@c490ea8e2f9ff04a0b9f6c13b4e7c09e083c74ca
         with:
           expect-cache: any
           # One sccache lane with coverage-main.yml's publisher: only a push to main saves,
@@ -33,7 +33,7 @@ jobs:
         # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the
         # first release with `--check` and `--git`.
         uses: >-
-          leynos/shared-actions/.github/actions/install-mdtablefix@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+          leynos/shared-actions/.github/actions/install-mdtablefix@c490ea8e2f9ff04a0b9f6c13b4e7c09e083c74ca
         with:
           version: '0.6.1'
       - name: Format
@@ -47,7 +47,7 @@ jobs:
       - name: Workflow contracts
         run: make workflow-contracts
       - name: Install Whitaker Dylint suite
-        uses: leynos/shared-actions/.github/actions/install-whitaker@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+        uses: leynos/shared-actions/.github/actions/install-whitaker@c490ea8e2f9ff04a0b9f6c13b4e7c09e083c74ca
         with:
           cranelift: true
       - name: Install uv for the docstring-coverage gate
@@ -57,7 +57,7 @@ jobs:
           # Some repositories hold each cached path to exactly one owner; this step only needs the binary.
           enable-cache: false
       - name: Install the YAML lint tools
-        uses: leynos/shared-actions/.github/actions/install-yaml-lint@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@c490ea8e2f9ff04a0b9f6c13b4e7c09e083c74ca
       - name: Lint
         run: make lint
       - name: Install VidaiMock
@@ -100,7 +100,7 @@ jobs:
           # linker. Assigning RUSTFLAGS displaces every `rustflags` table in
           # .cargo/config.toml.
           RUSTFLAGS: -D warnings
-        uses: leynos/shared-actions/.github/actions/generate-coverage@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
+        uses: leynos/shared-actions/.github/actions/generate-coverage@c490ea8e2f9ff04a0b9f6c13b4e7c09e083c74ca
         with:
           output-path: lcov.info
           format: lcov
