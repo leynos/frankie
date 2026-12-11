@@ -3661,7 +3661,7 @@ classDiagram
     }
 
     FrankieConfig --> ExportFormat : parse_export_format
-    TemplateComment ..> ExportedComment : impl From<&ExportedComment>
+    TemplateComment ..> ExportedComment : From borrowed ExportedComment
     WriteTemplate --> ExportedComment : input comments
     WriteTemplate --> TemplateComment : mapping for template context
     WriteTemplate --> MiniJinjaEnvironment : template compile and render

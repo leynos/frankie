@@ -76,8 +76,8 @@ The implementer should keep these repository documents open while working:
 - `docs/adrs/adr-0008-pr-discussion-summary-contract.md` for the existing
   thread-root summary contract that already groups by stable root.
 - `docs/frankie-design.md` § 6.6.1.3 for the field-level
-  invariant table and the persistence-vs-public boundary, and § 6.6.x review
-  adapter responsibilities.
+  invariant table and the persistence-vs-public boundary, and § 6.1.3 for
+  review adapter responsibilities.
 - `docs/users-guide.md` for any library-consumer-facing wording that changes.
 - `docs/developers-guide.md` to record the new internal boundary alongside the
   time-travel boundary already documented there.
@@ -291,6 +291,9 @@ TUI, AI summary, export, and persistence will consume).
       ADR paths, current exports and validation commands.
 - [x] (2026-12-03) Obtain approval for an observed orphan reply to root its own
       thread and for resolution status to wait for later native metadata work.
+- [x] (2026-12-09) Rebase the three-commit plan series onto fetched
+      `origin/main` at `735a2f5e0c9aa3fd2f45e2b9a87fd13215982b76`; confirm a
+      conflict-free, patch-equivalent replay and refresh current references.
 - [ ] Obtain approval of the remaining plan and settle duplicate-ID and
       cyclic-parent handling. No aggregate implementation is authorized by
       this revision.
@@ -347,6 +350,19 @@ TUI, AI summary, export, and persistence will consume).
   maintenance removes that dependency and its unused transitive lock entries,
   and corrects the design's current dependency inventory. This is independent
   of the still-unapproved aggregate implementation and adds no dependency.
+- (2026-12-09) Rebased onto `735a2f5e0c9aa3fd2f45e2b9a87fd13215982b76`.
+  Intervening target commits changed only `.github/workflows/ci.yml`,
+  `.github/workflows/coverage-main.yml`,
+  `.github/workflows/dependabot-automerge.yml`, and `rust-toolchain.toml`, so
+  they introduced no source, manifest, or documentation reference drift. All
+  three branch commits replayed without conflicts and with identical patches.
+  The reference audit also corrected the pre-existing adapter-table section to
+  § 6.1.3 and clarified direct consumers versus adjacent orchestration.
+- (2026-12-09) `make nixie` exposed a pre-existing export class diagram label
+  that Merman rendered as the invalid XML name `&ExportedComment`; the target
+  version of the document reproduced the same failure. The relation now reads
+  `From borrowed ExportedComment`, preserving the conversion meaning without
+  renderer-sensitive generic syntax.
 
 ## Decision log
 
@@ -447,12 +463,16 @@ TUI, AI summary, export, and persistence will consume).
 
 ## Outcomes & retrospective
 
-- The 2026-11-30 refresh remains plan-only. Implementation, the proposed tests
-  and upstream contract reconciliation remain pending approval. Rebase replay
-  preserved the original plan commit exactly; no runtime files were changed.
+- The 2026-11-30 refresh remained pre-implementation. Its rebase preserved the
+  original plan commit exactly; the separate manifest, lockfile and design
+  maintenance recorded above did not implement the aggregate.
 - On 2026-12-03, the user approved observed orphan roots and deferred
   resolution status. Those decisions are settled; the remaining plan and
   malformed-input policy remain pending, with no aggregate implementation.
+- The 2026-12-09 rebase onto
+  `735a2f5e0c9aa3fd2f45e2b9a87fd13215982b76` replayed all three branch commits
+  without conflicts and with identical patches. Implementation, the proposed
+  tests and upstream contract reconciliation remain pending approval.
 
 ## Context and orientation
 
@@ -531,21 +551,27 @@ keeps it that way: the aggregate is computed in memory.
 
 ### Current consumers of `ReviewComment`
 
-The relevant consumer map (refreshed against the target):
+The relevant consumer and orchestration map is non-exhaustive and was refreshed
+against the target:
 
 - AI:
-  `src/ai/pr_discussion_summary/{model,service,service_validation,threads}.rs`,
-  `src/ai/comment_rewrite/model.rs`.
+  `src/ai/pr_discussion_summary/{model,service,threads}.rs` and
+  `src/ai/comment_rewrite/model.rs`. The adjacent `service_validation.rs`
+  validates projected drafts and root identifiers rather than consuming raw
+  `ReviewComment` directly.
 - Gateway: `src/github/gateway/review_comments/mod.rs`,
   `src/github/gateway/mod.rs`.
 - TUI: `src/tui/components/review_list.rs`,
   `src/tui/components/comment_detail.rs`, `src/tui/storage.rs`,
-  `src/tui/app/{mod,navigation,verification_handlers,verification_state}.rs`,
+  `src/tui/messages/mod.rs`, `src/tui/sync.rs`,
+  `src/tui/app/{mod,navigation,sync_handlers}.rs`,
+  `src/tui/app/{verification_handlers,verification_state}.rs`, and
   `src/tui/state/{filter_state,diff_context}.rs`.
 - Verification: `src/verification/service.rs`.
 - CLI: `src/cli/review_tui.rs`, `src/cli/export_comments.rs`,
   `src/cli/verify_resolutions.rs` and `src/cli/summarize_discussions.rs`.
-- Export: `src/export/{model,ordering}.rs`.
+- Export: `src/export/model.rs`; `src/export/ordering.rs` sorts the derived
+  `ExportedComment` representation rather than the raw transport type.
 - Reply template: `src/reply_template/mod.rs`.
 - Time travel: `src/time_travel/mod.rs`.
 
@@ -614,7 +640,7 @@ import to use.
 ## Conformance basis
 
 The baseline is fetched `origin/main` at
-`2b95a19ba26cec1fea76c55afaa557470628a001` (2026-11-30 inspection). The
+`735a2f5e0c9aa3fd2f45e2b9a87fd13215982b76` (2026-12-09 inspection). The
 governing artefacts are `docs/roadmap.md` item 2.1.3,
 `docs/adrs/adr-0010-close-review-adapter-capability-gap.md` contract invariants,
 `docs/adrs/adr-0005-cross-surface-library-first-delivery.md`,
@@ -884,7 +910,7 @@ host-neutrality constraint is broken regardless of test outcome.
 Update `docs/frankie-design.md` § 6.6.1.3 to note that `ReviewThread` is now a
 live public type in `frankie::review`, and add or extend the "Persistence-layer
 structs vs public API contracts" table accordingly. Cross-reference the new
-module from the review adapter responsibilities table (§ 6.6.x) so the boundary
+module from the review adapter responsibilities table (§ 6.1.3) so the boundary
 diagram reflects reality.
 
 Add a `## Review thread aggregate` section to `docs/users-guide.md` under the
@@ -1163,3 +1189,9 @@ No `Cargo.toml` changes. No new external dependencies. Existing
   requirements for those decisions and the promise to deliver status in 2.1.4.
   The remaining plan and malformed-input policy still require agreement;
   implementation remains unstarted.
+- (2026-12-09) Rebased the three-commit series onto target `735a2f5` without
+  conflicts. Updated the authoritative baseline, corrected the adapter-table
+  reference to design § 6.1.3, and clarified the non-exhaustive consumer and
+  orchestration map. Historical references to `2b95a19` remain unchanged.
+  Validation also identified a target-inherited Mermaid relation label that
+  required renderer-safe wording; this is a documentation-only repair.
