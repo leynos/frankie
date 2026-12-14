@@ -418,11 +418,12 @@ TUI, AI summary, export, and persistence will consume).
 
 - Decision (2026-12-14, user-approved with plan approval): cyclic parent chains
   are broken deterministically by first-visit. The root walk tracks the IDs it
-  has seen and stops at the first already-seen comment, so the observed root is
-  the lowest-ID comment the cycle revisits. The aggregate therefore terminates
-  for every input, including a two-node cycle `5 -> 6 -> 5`, and every comment
-  is still emitted exactly once. The public Rustdoc states that the aggregate
-  is total over arbitrary `in_reply_to_id` graphs, which removes the previous
+  has seen and stops at the first already-seen comment, but the stop point does
+  not select the root: the observed root is the lowest ID in the cycle segment.
+  For a two-node cycle `5 -> 6 -> 5` the walk from 6 stops at 6 yet the root is
+  5. The aggregate therefore terminates for every input and every comment is
+  still emitted exactly once. The public Rustdoc states that the aggregate is
+  total over arbitrary `in_reply_to_id` graphs, which removes the previous
   warning that the unbounded walk might not terminate on cycles. Cycles cannot
   arise from GitHub REST data today; this is defensive totality, not a modelled
   input class in the property test.
