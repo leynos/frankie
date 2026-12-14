@@ -154,21 +154,35 @@ fn golden_comments(comments: &[super::DiscussionThreadComment]) -> Vec<GoldenCom
         .collect()
 }
 
-fn gc(
-    comment_id: u64,
-    is_root: bool,
-    author: &str,
-    body: &str,
-    created_at: Option<&str>,
-    is_verified: bool,
-) -> GoldenComment {
+/// A golden comment with the given root flag, author, and body.
+///
+/// Timestamps vary per fixture case, so callers use the `gc_*` builders
+/// below; this core constructor keeps the argument count within the lint
+/// threshold.
+fn gc(comment_id: u64, is_root: bool, author: &str, body: &str) -> GoldenComment {
     GoldenComment {
         comment_id,
         is_root,
         author: Some(author.to_owned()),
         body: body.to_owned(),
-        created_at: created_at.map(str::to_owned),
-        is_verified,
+        created_at: None,
+        is_verified: false,
+    }
+}
+
+/// A non-root golden comment the thread builder dates explicitly.
+fn gc_at(created_at: &str, comment: GoldenComment) -> GoldenComment {
+    GoldenComment {
+        created_at: Some(created_at.to_owned()),
+        ..comment
+    }
+}
+
+/// A golden comment carrying a verified status.
+fn gc_verified(comment_id: u64, author: &str, created_at: &str, body: &str) -> GoldenComment {
+    GoldenComment {
+        is_verified: true,
+        ..gc_at(created_at, gc(comment_id, false, author, body))
     }
 }
 
@@ -178,30 +192,12 @@ fn expected_nested_thread() -> GoldenThread {
         file_path: "src/nested.rs".to_owned(),
         related_comment_ids: vec![5, 4, 3],
         comments: vec![
-            gc(
-                5,
-                false,
-                "frank",
-                "nested leaf",
-                Some("2026-03-09T00:02:00Z"),
-                false,
+            gc_at("2026-03-09T00:02:00Z", gc(5, false, "frank", "nested leaf")),
+            gc_at(
+                "2026-03-09T00:02:30Z",
+                gc(4, false, "gina", "nested middle"),
             ),
-            gc(
-                4,
-                false,
-                "gina",
-                "nested middle",
-                Some("2026-03-09T00:02:30Z"),
-                false,
-            ),
-            gc(
-                3,
-                true,
-                "hank",
-                "nested root",
-                Some("2026-03-09T00:03:00Z"),
-                false,
-            ),
+            gc_at("2026-03-09T00:03:00Z", gc(3, true, "hank", "nested root")),
         ],
     }
 }
@@ -213,21 +209,10 @@ fn expected_orphan_threads() -> Vec<GoldenThread> {
             file_path: "(general discussion)".to_owned(),
             related_comment_ids: vec![7, 8],
             comments: vec![
-                gc(
-                    7,
-                    true,
-                    "ivy",
-                    "orphan root",
-                    Some("2026-03-09T00:04:00Z"),
-                    false,
-                ),
-                gc(
-                    8,
-                    false,
-                    "jack",
-                    "orphan descendant",
-                    Some("2026-03-09T00:04:30Z"),
-                    false,
+                gc_at("2026-03-09T00:04:00Z", gc(7, true, "ivy", "orphan root")),
+                gc_at(
+                    "2026-03-09T00:04:30Z",
+                    gc(8, false, "jack", "orphan descendant"),
                 ),
             ],
         },
@@ -235,13 +220,9 @@ fn expected_orphan_threads() -> Vec<GoldenThread> {
             root_id: 9,
             file_path: "(general discussion)".to_owned(),
             related_comment_ids: vec![9],
-            comments: vec![gc(
-                9,
-                true,
-                "kate",
-                "second orphan",
-                Some("2026-03-09T00:05:00Z"),
-                false,
+            comments: vec![gc_at(
+                "2026-03-09T00:05:00Z",
+                gc(9, true, "kate", "second orphan"),
             )],
         },
     ]
@@ -253,30 +234,12 @@ fn expected_early_thread() -> GoldenThread {
         file_path: "src/early.rs".to_owned(),
         related_comment_ids: vec![12, 11, 10, 13],
         comments: vec![
-            gc(12, false, "dora", "(no comment text)", None, false),
-            gc(
-                11,
-                false,
-                "carol",
-                "reply predating root",
-                Some("2026-03-08T23:00:00Z"),
-                true,
-            ),
-            gc(
-                10,
-                true,
-                "bob",
-                "earlier root",
-                Some("2026-03-09T00:01:00Z"),
-                false,
-            ),
-            gc(
-                13,
-                false,
-                "erin",
-                "same timestamp as root",
-                Some("2026-03-09T00:01:00Z"),
-                false,
+            gc(12, false, "dora", "(no comment text)"),
+            gc_verified(11, "carol", "2026-03-08T23:00:00Z", "reply predating root"),
+            gc_at("2026-03-09T00:01:00Z", gc(10, true, "bob", "earlier root")),
+            gc_at(
+                "2026-03-09T00:01:00Z",
+                gc(13, false, "erin", "same timestamp as root"),
             ),
         ],
     }
@@ -287,13 +250,9 @@ fn expected_late_thread() -> GoldenThread {
         root_id: 20,
         file_path: "src/late.rs".to_owned(),
         related_comment_ids: vec![20],
-        comments: vec![gc(
-            20,
-            true,
-            "alice",
-            "later root",
-            Some("2026-03-09T00:09:00Z"),
-            false,
+        comments: vec![gc_at(
+            "2026-03-09T00:09:00Z",
+            gc(20, true, "alice", "later root"),
         )],
     }
 }

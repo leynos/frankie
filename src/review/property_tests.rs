@@ -115,11 +115,11 @@ fn rotate_right(comments: &[ReviewComment], offset: usize) -> Vec<ReviewComment>
     if len == 0 {
         return Vec::new();
     }
-    let offset = offset.min(len);
+    let effective_offset = offset.min(len);
     comments
         .iter()
         .cycle()
-        .skip(len.saturating_sub(offset))
+        .skip(len.saturating_sub(effective_offset))
         .take(len)
         .cloned()
         .collect()
