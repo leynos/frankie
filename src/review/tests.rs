@@ -207,6 +207,61 @@ fn thread_order_follows_earliest_timestamp_then_root_id() {
     );
 }
 
+/// A reply predating another thread's root drives its own thread's earliest
+/// timestamp, so ordering by the root alone would sort incorrectly.
+#[rstest]
+fn thread_order_uses_the_earliest_comment_not_the_root() {
+    // Thread 10's root is later than thread 20's, but its reply makes the
+    // thread start earlier. A root-only sort would place 20 first.
+    let threads = aggregate_review_threads(&[
+        comment(10, None, Some("2026-03-09T00:05:00Z"), "late root"),
+        comment(11, Some(10), Some("2026-03-09T00:00:00Z"), "early reply"),
+        comment(20, None, Some("2026-03-09T00:02:00Z"), "middle root"),
+    ]);
+
+    assert_eq!(
+        thread_ids(&threads),
+        vec![10, 20],
+        "the earliest comment must drive the thread order, not the root timestamp"
+    );
+}
+
+/// An undated thread sorts ahead of a dated one, even when only the dated
+/// thread has a reply.
+#[rstest]
+fn undated_thread_sorts_before_dated_threads() {
+    let threads = aggregate_review_threads(&[
+        comment(40, None, Some("2026-03-09T00:00:00Z"), "dated root"),
+        comment(41, Some(40), Some("2026-03-09T00:01:00Z"), "dated reply"),
+        comment(30, None, None, "undated root"),
+    ]);
+
+    assert_eq!(
+        thread_ids(&threads),
+        vec![30, 40],
+        "an undated thread must sort before a dated thread"
+    );
+}
+
+/// A thread is undated when any member lacks a timestamp, even if its root is
+/// dated and only a reply is missing one.
+#[rstest]
+fn thread_with_an_undated_reply_sorts_before_dated_threads() {
+    // Thread 50's root is later than thread 60's, but its undated reply makes
+    // the whole thread undated. A root-only sort would place 60 first.
+    let threads = aggregate_review_threads(&[
+        comment(50, None, Some("2026-03-09T00:05:00Z"), "later dated root"),
+        comment(51, Some(50), None, "undated reply"),
+        comment(60, None, Some("2026-03-09T00:00:00Z"), "earlier dated root"),
+    ]);
+
+    assert_eq!(
+        thread_ids(&threads),
+        vec![50, 60],
+        "an undated reply must make its whole thread sort ahead of dated threads"
+    );
+}
+
 #[rstest]
 fn threads_with_equal_timestamps_break_ties_on_root_id() {
     let threads = aggregate_review_threads(&[
