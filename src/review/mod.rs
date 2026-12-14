@@ -243,7 +243,10 @@ fn observed_root(comment_id: u64, index: &BTreeMap<u64, &ReviewComment>) -> u64 
 ///
 /// Each thread stores its root at position `0` and sorts only the replies by
 /// `(created_at, id)`. Threads are returned in `(earliest created_at, root id)`
-/// order, so the result is identical for any permutation of the input.
+/// order, so for input with unique comment ids (the GitHub guarantee) the
+/// result is identical for any permutation of the input. With duplicate ids the
+/// last occurrence in input order wins, so permutation invariance does not hold
+/// for that malformed input.
 ///
 /// # Orphan re-rooting hazard
 ///

@@ -49,6 +49,13 @@ fn early_thread() -> Vec<ReviewComment> {
             created_at: Some("2026-03-09T00:01:00Z".to_owned()),
             ..minimal_review(13, "same timestamp as root", "erin")
         },
+        ReviewComment {
+            id: 6,
+            in_reply_to_id: Some(10),
+            file_path: Some("src/early.rs".to_owned()),
+            created_at: Some("2026-03-09T00:01:00Z".to_owned()),
+            ..minimal_review(6, "lower id, same timestamp", "finn")
+        },
     ]
 }
 

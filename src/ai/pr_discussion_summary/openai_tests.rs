@@ -134,7 +134,7 @@ fn build_prompt_preserves_thread_and_comment_order() {
         .collect();
     assert_eq!(
         root_ten_comments,
-        vec![12, 11, 10, 13],
+        vec![12, 11, 6, 10, 13],
         "serialized prompt must keep chronological comment order with the root in place"
     );
 }

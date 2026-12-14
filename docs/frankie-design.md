@@ -3437,11 +3437,13 @@ export formatting.
 
 Thread and anchor derivation is owned by the host-neutral `frankie::review`
 module. `aggregate_review_threads` turns a raw `ReviewComment` slice into
-`ReviewThread` aggregates with a stable root and ordered replies, and the AI
-summary module, TUI, and any future persistence projection consume that module
-rather than re-deriving thread topology. The module depends only on
-`frankie::github` and the standard library, so the boundary in the table below
-holds for embedded hosts as well as Frankie's own surfaces.
+`ReviewThread` aggregates with a stable root and ordered replies. The AI
+summary module consumes that aggregate rather than re-deriving thread topology;
+the TUI still renders a flat `Vec<ReviewComment>` in this slice and migrates on
+a later roadmap item, and any future persistence projection would read the
+aggregate without moving its fields into the public contract. The module
+depends only on `frankie::github` and the standard library, so the boundary in
+the table below holds for embedded hosts as well as Frankie's own surfaces.
 
 **Processing Pipeline**:
 

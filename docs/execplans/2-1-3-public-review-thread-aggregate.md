@@ -510,6 +510,18 @@ TUI, AI summary, export, and persistence will consume).
 
 ## Outcomes & retrospective
 
+- (2026-12-14, scope escalation) Measured against the approved start
+  `fd50e43`, excluding ExecPlans, the change is 17 files, 1,557 code lines
+  added (1,377 net) and 211 prose lines added (171 net). The plan's tolerances
+  allow 16 files, 650 code lines, and 900 net lines overall. The overage is
+  driven by review-response work rather than initial scope creep: the Stage A.5
+  golden fixture and its builders, the ordering-hazard fixture split, the
+  permutation-shuffle property, the extra thread-order cases, the ADR addendum,
+  and the BDD witness all landed after the initial implementation. The code
+  overage is escalated for maintainer approval; no configuration lines changed
+  and the prose budget is within its 250-line limit. Approval of the overage is
+  recorded in the PR discussion rather than silently absorbed.
+
 - (2026-12-14) Implemented Stages A–D on branch
   `2-1-3-public-review-thread-aggregate` (commit `fb7ffa5`).
   - `frankie::review` ships `ReviewThread`, `ReviewThreadId`, and

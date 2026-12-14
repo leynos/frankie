@@ -66,6 +66,13 @@ Consumers consume these types rather than re-deriving thread topology:
 - A future persistence projection (`ReviewThreadProjectionRow`) may read the
   aggregate but must not move its fields into the public contract.
 
+An observed orphan reply re-roots the conversation when a later sync ingests
+its missing parent: the thread id changes from the observed reply's id to the
+parent's id. Any cache keyed on `ReviewThreadId` (TUI selection state, summary
+caches, verification shortcuts) must therefore treat a stored id as a snapshot
+of the thread as last observed, not a permanent key. Roadmap item 2.1.4 will
+surface the re-keying explicitly through `ReviewSyncDelta`.
+
 When extending this boundary:
 
 - keep the public surface within `ReviewThread`, `ReviewThreadId`, and the

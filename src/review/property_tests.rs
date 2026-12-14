@@ -109,33 +109,43 @@ fn materialise(specs: &[CommentSpec]) -> Vec<ReviewComment> {
         .collect()
 }
 
-/// Rotates the slice right by `offset` to produce a permutation.
-fn rotate_right(comments: &[ReviewComment], offset: usize) -> Vec<ReviewComment> {
-    let len = comments.len();
-    if len == 0 {
-        return Vec::new();
+/// Shuffles a slice with a deterministic Fisher-Yates pass driven by `seed`.
+///
+/// A shuffle (not just a rotation) exercises arbitrary reorderings, so the
+/// property covers every relative ordering the input can take, matching the
+/// "generated shuffle" the plan's Stage C requires.
+fn shuffled(comments: &[ReviewComment], seed: u64) -> Vec<ReviewComment> {
+    let mut out = comments.to_vec();
+    let len = out.len();
+    let mut state = seed;
+    for index in (1..len).rev() {
+        // xorshift64* keeps the shuffle reproducible from the generated seed
+        // without pulling in an RNG crate.
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        let choice = state.wrapping_mul(0x2545_f491_4f6c_dd1d);
+        let upper = u64::try_from(index).unwrap_or(u64::MAX).saturating_add(1);
+        let swap_index = choice
+            .checked_rem(upper)
+            .and_then(|remainder| usize::try_from(remainder).ok())
+            .unwrap_or(index);
+        out.swap(index, swap_index);
     }
-    let effective_offset = offset.min(len);
-    comments
-        .iter()
-        .cycle()
-        .skip(len.saturating_sub(effective_offset))
-        .take(len)
-        .cloned()
-        .collect()
+    out
 }
 
 proptest! {
     #[test]
     fn aggregation_is_invariant_under_input_permutation(
         specs in comment_bundle(),
-        rotation in 0usize..16,
+        seed in any::<u64>(),
     ) {
         let comments = materialise(&specs);
-        let rotated = rotate_right(&comments, rotation);
+        let permuted = shuffled(&comments, seed);
 
         let expected = aggregate_review_threads(&comments);
-        let actual = aggregate_review_threads(&rotated);
+        let actual = aggregate_review_threads(&permuted);
 
         prop_assert_eq!(
             actual,

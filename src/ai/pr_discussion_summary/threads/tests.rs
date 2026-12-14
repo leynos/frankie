@@ -137,7 +137,7 @@ struct GoldenComment {
     author: Option<String>,
     body: String,
     created_at: Option<String>,
-    is_verified: bool,
+    verification: Option<CommentVerificationStatus>,
 }
 
 fn golden_comments(comments: &[super::DiscussionThreadComment]) -> Vec<GoldenComment> {
@@ -149,7 +149,7 @@ fn golden_comments(comments: &[super::DiscussionThreadComment]) -> Vec<GoldenCom
             author: comment.author.clone(),
             body: comment.body.clone(),
             created_at: comment.created_at.clone(),
-            is_verified: comment.verification_status == Some(CommentVerificationStatus::Verified),
+            verification: comment.verification_status,
         })
         .collect()
 }
@@ -166,7 +166,7 @@ fn gc(comment_id: u64, is_root: bool, author: &str, body: &str) -> GoldenComment
         author: Some(author.to_owned()),
         body: body.to_owned(),
         created_at: None,
-        is_verified: false,
+        verification: None,
     }
 }
 
@@ -181,7 +181,7 @@ fn gc_at(created_at: &str, comment: GoldenComment) -> GoldenComment {
 /// A golden comment carrying a verified status.
 fn gc_verified(comment_id: u64, author: &str, created_at: &str, body: &str) -> GoldenComment {
     GoldenComment {
-        is_verified: true,
+        verification: Some(CommentVerificationStatus::Verified),
         ..gc_at(created_at, gc(comment_id, false, author, body))
     }
 }
@@ -232,10 +232,14 @@ fn expected_early_thread() -> GoldenThread {
     GoldenThread {
         root_id: 10,
         file_path: "src/early.rs".to_owned(),
-        related_comment_ids: vec![12, 11, 10, 13],
+        related_comment_ids: vec![12, 11, 6, 10, 13],
         comments: vec![
             gc(12, false, "dora", "(no comment text)"),
             gc_verified(11, "carol", "2026-03-08T23:00:00Z", "reply predating root"),
+            gc_at(
+                "2026-03-09T00:01:00Z",
+                gc(6, false, "finn", "lower id, same timestamp"),
+            ),
             gc_at("2026-03-09T00:01:00Z", gc(10, true, "bob", "earlier root")),
             gc_at(
                 "2026-03-09T00:01:00Z",
@@ -281,6 +285,19 @@ fn build_discussion_threads_preserves_ordering_golden() {
             .with_verification_results(HashMap::from([(GithubCommentId::new(11), verification)]));
 
     let threads = build_discussion_threads(&request);
+    // The projection must carry each fixture root payload verbatim (lossless),
+    // not merely its id, so a representative field is compared to the input.
+    for thread in &threads {
+        let source = ordering_hazard_fixture()
+            .into_iter()
+            .find(|comment| comment.id == thread.root_comment.id)
+            .expect("every projected root must exist in the fixture");
+        assert_eq!(
+            thread.root_comment, source,
+            "root {} must be preserved losslessly",
+            thread.root_comment.id
+        );
+    }
     let golden: Vec<GoldenThread> = threads
         .iter()
         .map(|thread| GoldenThread {

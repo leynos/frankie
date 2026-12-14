@@ -389,11 +389,12 @@ assert_eq!(threads[0].comments()[1].id, 2);
 
 `ReviewThread` stores its root at position `0` and orders the remaining replies
 by `(created_at, id)`. Threads are returned in `(earliest created_at, root id)`
-order, so the result is identical for any permutation of the input. Raw
-`ReviewComment` values are preserved losslessly and reached through `root()`,
-`comments()`, and `replies()`. `ReviewThreadId` is opaque: it has no `u64`
-constructor or accessor, so treat it as a value to compare, hash, or display
-rather than to reinterpret.
+order, so for input with unique comment ids (GitHub guarantees this) the result
+is identical for any permutation of the input. Raw `ReviewComment` values are
+preserved losslessly and reached through `root()`, `comments()`, and
+`replies()`. `ReviewThreadId` is opaque: it has no `u64` constructor or
+accessor, so treat it as a value to compare, hash, or display rather than to
+reinterpret.
 
 Roots are derived by walking each `in_reply_to_id` chain to a fix-point. For
 complete, one-level REST data this matches the roadmap shortcut
