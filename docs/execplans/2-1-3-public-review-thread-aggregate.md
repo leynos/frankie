@@ -4,12 +4,12 @@ This execution plan (ExecPlan) is a living document. The sections `Constraints`,
 `Tolerances`, `Risks`, `Progress`, `Surprises & Discoveries`, `Decision Log`,
 and `Outcomes & Retrospective` must be kept up to date as work proceeds.
 
-Status: DRAFT
+Status: APPROVED (2026-12-14). Implementation authorised.
 
 The observed-orphan root policy and resolution-status deferral were approved on
-2026-12-03. Approval of those two decisions does not approve the remaining plan
-or start implementation; duplicate-ID and cyclic-parent handling still needs a
-defined policy before Stage A.
+2026-12-03. The remaining plan was approved on 2026-12-14, together with the
+duplicate-ID and cyclic-parent policies recorded in the Decision Log, so
+implementation may begin at Stage A.
 
 `PLANS.md` is not present in the repository root, so no additional
 plan-governance document applies.
@@ -294,22 +294,25 @@ TUI, AI summary, export, and persistence will consume).
 - [x] (2026-12-09) Rebase the three-commit plan series onto fetched
       `origin/main` at `735a2f5e0c9aa3fd2f45e2b9a87fd13215982b76`; confirm a
       conflict-free, patch-equivalent replay and refresh current references.
-- [ ] Obtain approval of the remaining plan and settle duplicate-ID and
-      cyclic-parent handling. No aggregate implementation is authorized by
-      this revision.
+- [x] (2026-12-14) Obtain approval of the remaining plan and settle duplicate-ID
+      and cyclic-parent handling. Implementation is authorised.
+- [x] (2026-12-14) Mark the plan approved; read the roadmap, ADR-0001,
+      ADR-0005, ADR-0008, ADR-0010 and design § 6.6.1.3, and confirm the
+      baseline (thread reconstruction only in `threads.rs`, no
+      `frankie::review`, no `review_threads` table).
 
-- [ ] (YYYY-MM-DD HH:MMZ) Read `docs/roadmap.md`,
+- [x] (2026-11-30, verified 2026-12-14) Read `docs/roadmap.md`,
       `docs/adrs/adr-0010-close-review-adapter-capability-gap.md`,
       `docs/adrs/adr-0005-cross-surface-library-first-delivery.md`,
       `docs/adrs/adr-0001-incremental-sync-for-review-comments.md`,
       `docs/adrs/adr-0008-pr-discussion-summary-contract.md`, and
       `docs/frankie-design.md` § 6.6.1.3.
-- [ ] (YYYY-MM-DD HH:MMZ) Confirm the current baseline: thread reconstruction
-      lives only in `src/ai/pr_discussion_summary/threads.rs`; no
+- [x] (2026-11-30, verified 2026-12-14) Confirm the current baseline: thread
+      reconstruction lives only in `src/ai/pr_discussion_summary/threads.rs`; no
       `frankie::review` module exists yet; persistence has no `review_threads`
       table.
-- [ ] (YYYY-MM-DD HH:MMZ) Draft this ExecPlan for roadmap item 2.1.3 and
-      obtain user approval.
+- [x] (2026-06-02, approved 2026-12-14) Draft this ExecPlan for roadmap item
+      2.1.3 and obtain user approval.
 - [ ] Stage A: introduce the `frankie::review` module with `ReviewThread`,
       `ReviewThreadId`, and the pure `aggregate_review_threads` function. No
       consumers wired yet.
@@ -365,6 +368,28 @@ TUI, AI summary, export, and persistence will consume).
   renderer-sensitive generic syntax.
 
 ## Decision log
+
+- Decision (2026-12-14, user-approved with plan approval): duplicate comment IDs
+  are resolved last-wins in input order. `aggregate_review_threads` indexes the
+  input by `id` exactly as the existing AI builder does, so when two entries
+  share an `id` the later entry shapes thread topology while every distinct
+  payload is still emitted once. This keeps the function infallible without
+  silently dropping a payload or making the signature fallible; the roadmap
+  states `github_comment_id` is unique within a pull request, so this only
+  defines deterministic behaviour for malformed input. The property test
+  restricts itself to unique IDs and records this as an explicit precondition
+  rather than a hidden filter.
+
+- Decision (2026-12-14, user-approved with plan approval): cyclic parent chains
+  are broken deterministically by first-visit. The root walk tracks the IDs it
+  has seen and stops at the first already-seen comment, so the observed root is
+  the lowest-ID comment the cycle revisits. The aggregate therefore terminates
+  for every input, including a two-node cycle `5 -> 6 -> 5`, and every comment
+  is still emitted exactly once. The public Rustdoc states that the aggregate is
+  total over arbitrary `in_reply_to_id` graphs, which removes the previous
+  warning that the unbounded walk might not terminate on cycles. Cycles cannot
+  arise from GitHub REST data today; this is defensive totality, not a modelled
+  input class in the property test.
 
 - Decision (2026-12-03, user-approved): an observed orphan reply can become
   the root of its own thread, and resolution status may wait for later native
