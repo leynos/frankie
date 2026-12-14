@@ -3,6 +3,8 @@
 mod deep_link;
 mod model;
 mod openai;
+#[cfg(test)]
+mod ordering_fixture;
 mod service;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

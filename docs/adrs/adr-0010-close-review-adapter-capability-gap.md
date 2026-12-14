@@ -106,8 +106,9 @@ Adopt **Option A** with the following contract:
   governance, message linkage, and merge or approval policies.
 - Shared review modelling is layered:
   - `ReviewComment` remains the raw, lossless GitHub review payload.
-  - `ReviewThread` groups a stable root comment with ordered replies and
-    derived thread status.
+  - `ReviewThread` groups a stable root comment with ordered replies. Derived
+    thread status is deferred to later native thread metadata work; the
+    aggregate omits it until a sync source can populate it meaningfully.
   - `ReviewAnchor` captures actionable location metadata when the source
     comment includes enough information.
 - Incremental intake uses opaque `ReviewSyncCheckpoint` values and explicit
@@ -221,8 +222,14 @@ See `docs/frankie-design.md` § 6.6.1.3 for the full field-level invariant table
   the thread.
 - `is_resolved` reflects the last known resolution status from sync data. It
   does not track GitHub's explicit "Resolve conversation" state unless
-  additional API data has been fetched.
-- Replies are ordered by `created_at` within the thread.
+  additional API data has been fetched. Frankie has no sync source that
+  produces a non-unknown value today, so the 2.1.3 aggregate deliberately omits
+  the field rather than expose an unreachable state; it arrives with later
+  native thread metadata work.
+- Replies are ordered by `created_at` within the thread. An aggregate built
+  from a flat comment slice must root the conversation at the observed reply
+  whose parent is absent whenever the true parent has not been ingested;
+  ingesting that parent later re-roots the thread under the parent's id.
 
 **`ReviewAnchor`**:
 

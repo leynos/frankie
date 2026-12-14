@@ -40,6 +40,46 @@ Further detail:
 - The architectural rationale and TUI adapter boundary are in
   [docs/frankie-design.md](frankie-design.md#227-extract-time-travel-orchestration-into-a-pure-library-service).
 
+## Review thread aggregate boundary
+
+Host-neutral review aggregation lives in `src/review/mod.rs` and is exported as
+`frankie::review`. The module owns `ReviewThread`, `ReviewThreadId`, and
+`aggregate_review_threads`. It depends only on `frankie::github::ReviewComment`
+and the standard library, so an embedding host can build threads with only
+`frankie::review` and `frankie::github` in scope.
+
+`aggregate_review_threads` derives the stable root by walking each
+`in_reply_to_id` chain to a fix-point, stopping at an absent parent, a
+`None` parent, or a first revisit. The public storage contract differs from the
+AI prompt contract: `ReviewThread` stores the root at position `0` and orders
+only the replies, while the PR-discussion summary keeps its own numeric
+root order and chronological full-comment order on top of the aggregate.
+
+Consumers consume these types rather than re-deriving thread topology:
+
+- `frankie::ai::pr_discussion_summary` builds its prompt projection over the
+  aggregate and keeps prompt-only concerns (`related_comment_ids`, normalized
+  bodies, verification status, general-discussion path fallback) in the AI
+  module.
+- `frankie::tui` still renders a flat `Vec<ReviewComment>` in this slice; its
+  migration to the aggregate belongs to a later roadmap item.
+- A future persistence projection (`ReviewThreadProjectionRow`) may read the
+  aggregate but must not move its fields into the public contract.
+
+When extending this boundary:
+
+- keep the public surface within `ReviewThread`, `ReviewThreadId`, and the
+  aggregation entry point; widen it deliberately and by ADR;
+- do not add a numeric accessor to `ReviewThreadId`; the AI module converts
+  `thread.root().id` instead;
+- do not leak resolution status, anchor fields, or sync deltas into
+  `ReviewThread` until their roadmap items introduce them.
+
+No standalone CLI mode exists for this aggregate. Per
+[ADR 0005](adrs/adr-0005-cross-surface-library-first-delivery.md), a CLI
+surface is required only for features with their own non-interactive workflow;
+thread aggregation is a library building block consumed by existing commands.
+
 ## Reply-template defaults
 
 The canonical built-in reply templates live in `src/reply_template/defaults.rs`.

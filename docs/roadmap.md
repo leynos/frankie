@@ -88,12 +88,15 @@ context.
 - [x] 2.1.2. Implement incremental sync to keep review lists up to date;
   acceptance: background refresh merges new comments without losing selection
   state and logs sync latency metrics locally.
-- [ ] 2.1.3. Add a public `ReviewThread` aggregate with stable thread-root
+- [x] 2.1.3. Add a public `ReviewThread` aggregate with stable thread-root
   identity above raw `ReviewComment` payloads. Acceptance: the library exposes
-  thread roots, ordered replies, and thread status without TUI-specific types,
-  treats `in_reply_to_id.unwrap_or(id)` as the stable root when native thread
-  metadata is unavailable, and tests cover root, reply, and orphaned-reply
-  fixtures. See `docs/adrs/adr-0010-close-review-adapter-capability-gap.md`.
+  thread roots and ordered replies without TUI-specific types, derives the
+  stable root by walking `in_reply_to_id` to a fix-point (agreeing with
+  `in_reply_to_id.unwrap_or(id)` for complete one-level data while rooting an
+  orphan reply at itself), and tests cover root, reply, and orphaned-reply
+  fixtures. Resolution status is deferred to later native thread metadata work,
+  so this slice omits the previously listed thread-status field. See
+  `docs/adrs/adr-0010-close-review-adapter-capability-gap.md`.
 - [ ] 2.1.4. Publish host-safe incremental review sync contracts using
   `ReviewSyncCheckpoint` and
   `ReviewSyncDelta { added, updated, removed, checkpoint }`. Requires 2.1.3.

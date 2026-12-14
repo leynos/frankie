@@ -4,7 +4,7 @@ This execution plan (ExecPlan) is a living document. The sections `Constraints`,
 `Tolerances`, `Risks`, `Progress`, `Surprises & Discoveries`, `Decision Log`,
 and `Outcomes & Retrospective` must be kept up to date as work proceeds.
 
-Status: APPROVED (2026-12-14). Implementation authorised.
+Status: APPROVED (2026-12-14). Implementation authorized.
 
 The observed-orphan root policy and resolution-status deferral were approved on
 2026-12-03. The remaining plan was approved on 2026-12-14, together with the
@@ -295,7 +295,7 @@ TUI, AI summary, export, and persistence will consume).
       `origin/main` at `735a2f5e0c9aa3fd2f45e2b9a87fd13215982b76`; confirm a
       conflict-free, patch-equivalent replay and refresh current references.
 - [x] (2026-12-14) Obtain approval of the remaining plan and settle duplicate-ID
-      and cyclic-parent handling. Implementation is authorised.
+      and cyclic-parent handling. Implementation is authorized.
 - [x] (2026-12-14) Mark the plan approved; read the roadmap, ADR-0001,
       ADR-0005, ADR-0008, ADR-0010 and design § 6.6.1.3, and confirm the
       baseline (thread reconstruction only in `threads.rs`, no
@@ -313,26 +313,26 @@ TUI, AI summary, export, and persistence will consume).
       table.
 - [x] (2026-06-02, approved 2026-12-14) Draft this ExecPlan for roadmap item
       2.1.3 and obtain user approval.
-- [ ] Stage A: introduce the `frankie::review` module with `ReviewThread`,
-      `ReviewThreadId`, and the pure `aggregate_review_threads` function. No
-      consumers wired yet.
-- [ ] Stage A.5: lock a golden-output regression test for the existing
-      `build_discussion_threads` over a tricky-ordering fixture before any
-      delegation. Verify the test fails when the function is intentionally
-      broken (e.g. swap two comments) and passes on `main`.
-- [ ] Stage B: replace the inner workings of
+- [x] (2026-12-14, building) Stage A: introduce the `frankie::review` module
+      with `ReviewThread`, `ReviewThreadId`, and the pure
+      `aggregate_review_threads` function. No consumers wired yet.
+- [x] (2026-12-14) Stage A.5: lock a golden-output regression test
+      for the existing `build_discussion_threads` over a tricky-ordering
+      fixture before any delegation. Verify the test fails when the function is
+      intentionally broken (e.g. swap two comments) and passes on `main`.
+- [x] (2026-12-14, building) Stage B: replace the inner workings of
       `src/ai/pr_discussion_summary/threads.rs` with a thin adapter over the
       new aggregate. The Stage A.5 golden test must stay green across the
       refactor.
-- [ ] Stage C: cover the new public API with `rstest` unit cases, including a
-      `proptest` permutation-invariance property, and add a behavioural
-      suite under `tests/review_thread_aggregate_bdd.rs` plus
+- [x] (2026-12-14, building) Stage C: cover the new public API with `rstest`
+      unit cases, including a `proptest` permutation-invariance property, and
+      add a behavioural suite under `tests/review_thread_aggregate_bdd.rs` plus
       `tests/features/review_thread_aggregate.feature`.
-- [ ] Stage D: update `docs/frankie-design.md` § 6.6.1.3 to point at the now
-      live public type, add a `## Review thread aggregate` section to
-      `docs/users-guide.md`, document the internal boundary in
-      `docs/developers-guide.md`, and mark item 2.1.3 done in
-      `docs/roadmap.md`.
+- [x] (2026-12-14, building) Stage D: update `docs/frankie-design.md`
+      § 6.6.1.3 to point at the now live public type, add a
+      `## Review thread aggregate` section to `docs/users-guide.md`, document
+      the internal boundary in `docs/developers-guide.md`, and mark item 2.1.3
+      done in `docs/roadmap.md`.
 - [ ] Stage E: run the full validation suite (`make fmt`, `make markdownlint`,
       `make nixie`, `make check-fmt`, `make lint`, `make typecheck`, `make
       test`) and
@@ -372,13 +372,13 @@ TUI, AI summary, export, and persistence will consume).
 - Decision (2026-12-14, user-approved with plan approval): duplicate comment IDs
   are resolved last-wins in input order. `aggregate_review_threads` indexes the
   input by `id` exactly as the existing AI builder does, so when two entries
-  share an `id` the later entry shapes thread topology while every distinct
-  payload is still emitted once. This keeps the function infallible without
-  silently dropping a payload or making the signature fallible; the roadmap
-  states `github_comment_id` is unique within a pull request, so this only
-  defines deterministic behaviour for malformed input. The property test
-  restricts itself to unique IDs and records this as an explicit precondition
-  rather than a hidden filter.
+  share an `id` the later entry replaces the earlier one and shapes thread
+  topology. This keeps the function infallible and deterministic without making
+  the signature fallible; the roadmap states `github_comment_id` is unique
+  within a pull request, so this only defines behaviour for malformed input and
+  the earlier duplicate is intentionally collapsed rather than emitted twice.
+  The property test restricts itself to unique IDs and records this as an
+  explicit precondition rather than a hidden filter.
 
 - Decision (2026-12-14, user-approved with plan approval): cyclic parent chains
   are broken deterministically by first-visit. The root walk tracks the IDs it

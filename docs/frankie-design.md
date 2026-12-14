@@ -3435,6 +3435,14 @@ for syntax highlighting and code context rendering, Diesel for local cache and
 checkpoint persistence, and shared template or summary modules for reply and
 export formatting.
 
+Thread and anchor derivation is owned by the host-neutral `frankie::review`
+module. `aggregate_review_threads` turns a raw `ReviewComment` slice into
+`ReviewThread` aggregates with a stable root and ordered replies, and the AI
+summary module, TUI, and any future persistence projection consume that module
+rather than re-deriving thread topology. The module depends only on
+`frankie::github` and the standard library, so the boundary in the table below
+holds for embedded hosts as well as Frankie's own surfaces.
+
 **Processing Pipeline**:
 
 ```mermaid
@@ -3499,8 +3507,9 @@ governance decisions separately.
 **Target shared review contracts**:
 
 - `ReviewComment` remains the lossless raw GitHub review payload.
-- `ReviewThread` groups a stable thread root with ordered replies and derived
-  thread status.
+- `ReviewThread` groups a stable thread root with ordered replies. The live
+  `frankie::review::ReviewThread` implements this contract; derived thread
+  status is deferred to later native thread metadata work.
 - `ReviewAnchor` captures actionable location metadata such as commit SHA, file
   path, original line, and diff hunk when present.
 - `ReviewSyncCheckpoint` and `ReviewSyncDelta` provide host-safe, idempotent
@@ -3528,7 +3537,8 @@ owns each step.
 3. **Thread aggregation** (Frankie): Frankie derives thread topology from
    `in_reply_to_id`, groups comments under stable thread roots
    (`thread_root_github_comment_id`), and builds `ReviewThread` aggregates with
-   ordered replies and derived thread status.
+   ordered replies. Derived thread status is deferred to later native thread
+   metadata work.
 4. **Anchor derivation** (Frankie): for comments where `file_path`,
    `commit_sha`, and line metadata are present, Frankie constructs a
    `ReviewAnchor` capturing the actionable location. Comments missing anchor
@@ -4531,7 +4541,7 @@ Table: Namespace boundary between persistence projections and public contracts.
 | `ReviewCommentRow`          | Persistence (Diesel) | Row-level cache of raw GitHub review comment data; will map 1:1 to the `review_comments` table once target columns are migrated |
 | `ReviewThreadProjectionRow` | Persistence (Diesel) | Derived thread-root projection for local orchestration; will map to the `review_threads` table once the migration is applied    |
 | `ReviewSyncCheckpointRow`   | Persistence (Diesel) | Incremental sync cursor; maps to the existing `sync_checkpoints` table                                                          |
-| `ReviewThread`              | Public API contract  | Host-facing thread aggregate grouping a root comment with ordered replies and thread status                                     |
+| `ReviewThread`              | Public API contract  | Host-facing thread aggregate in `frankie::review` grouping a root comment with ordered replies (status deferred)                |
 | `ReviewAnchor`              | Public API contract  | Host-facing actionable location metadata derived from raw comment fields                                                        |
 | `ReviewSyncDelta`           | Public API contract  | Host-facing delta payload returned by incremental sync operations                                                               |
 
