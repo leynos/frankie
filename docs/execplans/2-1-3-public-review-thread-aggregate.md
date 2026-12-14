@@ -350,6 +350,18 @@ TUI, AI summary, export, and persistence will consume).
 
 ## Surprises & discoveries
 
+- (2026-12-14) The plan's own scope tolerance is unsatisfiable by the
+  deliverables it mandates. Comparing `fd50e43` to the final head, the items
+  the plan requires (the `frankie::review` module, its `rstest` cases, the
+  `proptest` property, the BDD witness and feature, the Stage A.5 golden test,
+  the AI delegation, the prompt-order test, the shared fixture, and the
+  orphan-root service test) total about 1,598 added code lines. The tolerance
+  allows 650. Reducing to the tolerance would mean deleting plan-mandated
+  tests, so the only valid resolution is a maintainer-approved tolerance
+  increase, which this plan reserves to the maintainer and does not grant. The
+  change is otherwise complete: CI is green and CodeRabbit's completeness
+  assessment reports no implementation defect.
+
 - (2026-12-14) Hosted CI's Whitaker dylint (`no_expect_outside_tests`, on by
   default) rejects the `expect` in `ReviewThread::root()`, which the local
   `make lint` did not surface on this host. The root is now stored in a
