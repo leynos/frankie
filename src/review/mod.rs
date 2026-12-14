@@ -70,10 +70,10 @@ impl fmt::Display for ReviewThreadId {
 /// Host-neutral aggregate of one review conversation.
 ///
 /// Fields are private and values are built only by [`aggregate_review_threads`],
-/// which guarantees that [`comments`](Self::comments) is non-empty, that the
-/// root sits at position `0`, and that the replies sort by
-/// `(created_at, id)`. Raw [`ReviewComment`] payloads are stored verbatim, so
-/// no field is lost during aggregation.
+/// which guarantees that the stored [`root`](Self::root) equals
+/// [`comments`](Self::comments)`[0]`, that the conversation is non-empty, and
+/// that the replies sort by `(created_at, id)`. Raw [`ReviewComment`] payloads
+/// are stored verbatim, so no field is lost during aggregation.
 ///
 /// Resolution status is deliberately absent: Frankie has no sync source that
 /// produces a meaningful value yet, and advertising unreachable states would
@@ -81,6 +81,7 @@ impl fmt::Display for ReviewThreadId {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewThread {
     id: ReviewThreadId,
+    root: ReviewComment,
     comments: Vec<ReviewComment>,
 }
 
@@ -98,6 +99,7 @@ impl ReviewThread {
         comments.extend(replies);
         Self {
             id: ReviewThreadId::from_comment_id(root.id),
+            root: root.clone(),
             comments,
         }
     }
@@ -118,13 +120,10 @@ impl ReviewThread {
         self.id
     }
 
-    /// The root comment, always at position `0` of the conversation.
+    /// The root comment, which is always also `comments()[0]`.
     ///
-    /// # Panics
-    ///
-    /// Panics only if the invariant were broken. [`aggregate_review_threads`]
-    /// is the sole constructor and always stores the root at position `0`, so
-    /// this cannot happen for a value obtained from the public API.
+    /// The root is stored directly, so this accessor cannot panic and needs no
+    /// slice lookup.
     ///
     /// # Examples
     ///
@@ -136,15 +135,9 @@ impl ReviewThread {
     /// let threads = aggregate_review_threads(&[root]);
     /// assert_eq!(threads[0].root().id, 1);
     /// ```
-    #[expect(
-        clippy::expect_used,
-        reason = "ReviewThread is only built by the aggregate, which stores the root first"
-    )]
     #[must_use]
-    pub fn root(&self) -> &ReviewComment {
-        self.comments
-            .first()
-            .expect("a review thread always stores its root comment first")
+    pub const fn root(&self) -> &ReviewComment {
+        &self.root
     }
 
     /// The full ordered conversation, root first.

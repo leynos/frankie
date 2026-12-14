@@ -340,6 +340,20 @@ TUI, AI summary, export, and persistence will consume).
 
 ## Surprises & discoveries
 
+- (2026-12-14) Hosted CI's Whitaker dylint (`no_expect_outside_tests`, on by
+  default) rejects the `expect` in `ReviewThread::root()`, which the local
+  `make lint` did not surface on this host. The root is now stored in a
+  dedicated `root` field beside the root-first `comments` vector, so `root()`
+  returns `&self.root` with no slice lookup and no panic path.
+
+- (2026-12-14) `cargo test --doc` fails on a **pre-existing** doctest in
+  `src/time_travel/service/navigation.rs` (the `TimeTravelParams::new` example
+  passes `"src/main.rs".into()` where `RepoFilePath: From<&str>` is not
+  implemented). The file is untouched by this branch and the same example
+  exists at `origin/main`; all seven `src/review` doctests, including the three
+  `aggregate_review_threads` examples, pass. This is recorded as unrelated and
+  out of scope here; CI does not run doctests, so it does not gate the PR.
+
 - (2026-11-30) Rebased onto `2b95a19ba26cec1fea76c55afaa557470628a001`.
   The AI builder orders threads by numeric root ID and sorts the root together
   with replies. Public root-first storage cannot be substituted directly.
