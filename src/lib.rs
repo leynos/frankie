@@ -11,6 +11,7 @@ pub mod github;
 pub mod local;
 pub mod persistence;
 pub mod reply_template;
+pub mod review;
 pub mod telemetry;
 pub mod time;
 pub mod time_travel;
@@ -34,3 +35,4 @@ pub use reply_template::{
     DEFAULT_REPLY_TEMPLATES, ReplyTemplateContext, ReplyTemplateError, default_reply_templates,
     render_reply_template,
 };
+pub use review::{ReviewThread, ReviewThreadId, aggregate_review_threads};

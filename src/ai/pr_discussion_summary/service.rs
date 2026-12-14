@@ -161,7 +161,7 @@ mod tests {
         summarize_with_provider,
     };
     use crate::ai::pr_discussion_summary::{
-        DiscussionSeverity, FrankieDeepLink, PrDiscussionSummaryRequest,
+        DiscussionSeverity, FrankieDeepLink, PrDiscussionSummaryRequest, ReviewViewRef,
     };
     use crate::github::IntakeError;
     use crate::github::models::test_support::minimal_review;
@@ -266,6 +266,58 @@ mod tests {
         assert_eq!(
             FrankieDeepLink::new(&first_second_file_item.view_ref).to_string(),
             "frankie://review-comment/1?view=detail"
+        );
+    }
+
+    #[rstest]
+    fn summarize_with_provider_validates_orphan_root() {
+        let request = PrDiscussionSummaryRequest::new(
+            42,
+            Some("Orphan".to_owned()),
+            vec![crate::github::ReviewComment {
+                id: 7,
+                in_reply_to_id: Some(999),
+                body: Some("orphan".to_owned()),
+                ..minimal_review(7, "orphan", "alice")
+            }],
+        );
+        let accepted = StubProvider {
+            drafts: Ok(vec![ThreadSummaryDraft {
+                root_comment_id: 7_u64.into(),
+                severity: DiscussionSeverity::High,
+                headline: "Orphan".to_owned(),
+                rationale: "Rooted at the observed reply".to_owned(),
+            }]),
+        };
+
+        let summary = summarize_with_provider(&accepted, &request)
+            .expect("a draft naming the observed orphan root should validate");
+        let item = summary
+            .item_at(0)
+            .expect("the accepted draft should produce one summary item");
+        assert_eq!(
+            item.related_comment_ids,
+            vec![7_u64.into()],
+            "related ids must name the observed root, not the missing parent"
+        );
+        assert_eq!(
+            item.view_ref,
+            ReviewViewRef::comment_detail(7_u64.into()),
+            "the view reference must target the observed root comment"
+        );
+
+        let rejected = StubProvider {
+            drafts: Ok(vec![ThreadSummaryDraft {
+                root_comment_id: 999_u64.into(),
+                severity: DiscussionSeverity::High,
+                headline: "Missing".to_owned(),
+                rationale: "Names the absent parent".to_owned(),
+            }]),
+        };
+        let result = summarize_with_provider(&rejected, &request);
+        assert!(
+            matches!(result, Err(IntakeError::Api { .. })),
+            "a draft naming the absent parent must be rejected, got {result:?}"
         );
     }
 

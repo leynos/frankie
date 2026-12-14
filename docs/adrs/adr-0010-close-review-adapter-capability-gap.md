@@ -323,3 +323,30 @@ See `docs/frankie-design.md` § 6.6.1.3 for the full field-level invariant table
 [^8]: [`src/github/models/mod.rs`](../../src/github/models/mod.rs)
 [^9]: [`src/time_travel/mod.rs`](../../src/time_travel/mod.rs)
 [^10]: [`src/tui/state/time_travel.rs`](../../src/tui/state/time_travel.rs)
+
+## Addendum, 2026-12-14: 2.1.3 aggregate deferrals
+
+Roadmap item 2.1.3 implements the `ReviewThread` aggregate in
+`frankie::review`. Two clarifications refine the accepted contract above
+without replacing it.
+
+- **Resolution status is deferred.** Frankie has no sync source that produces a
+  meaningful resolved/open value yet, so the 2.1.3 `ReviewThread` omits an
+  `is_resolved` field and a `ReviewThreadStatus` enum rather than expose
+  unreachable states. The `is_resolved` invariant above still governs; it takes
+  effect when later native thread metadata work (such as GitHub GraphQL
+  `PullRequestReviewThread.isResolved`) supplies the sync source.
+- **Root identification follows the parent chain, not the earliest timestamp.**
+  The accepted invariant above identifies the root on the earliest comment. The
+  2.1.3 aggregate supersedes that condition: the root is the terminal comment
+  of the `in_reply_to_id` parent-chain walk, which need not be the
+  earliest-dated comment in the thread. Timestamp ordering still sorts the
+  replies and the thread list; it does not choose the root. For example, a
+  thread rooted at comment 3 whose replies 4 and 5 have earlier timestamps
+  keeps root 3.
+- **Observed orphan roots re-root later.** An aggregate built from a flat
+  comment slice roots a conversation at the observed reply whose parent is
+  absent whenever the true parent has not been ingested. Ingesting that parent
+  later re-roots the thread under the parent's id, so consumers that cache by
+  `ReviewThreadId` must treat a stored id as a snapshot of the thread as last
+  observed. The accepted ordering invariant is otherwise unchanged.

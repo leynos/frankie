@@ -359,6 +359,66 @@ No new standalone CLI mode is added for this library-first extraction. The
 interactive TUI keeps the existing `t`, `h`, `l`, and `Esc` workflow while
 delegating the underlying load-and-navigate orchestration to the shared API.
 
+## Review thread aggregate
+
+Frankie exposes a host-neutral review thread aggregate under `frankie::review`.
+Embedding hosts can group raw `ReviewComment` payloads into deterministic
+threads without importing `frankie::tui`, `frankie::ai`, or
+`frankie::persistence`.
+
+```rust
+use frankie::{ReviewComment, aggregate_review_threads};
+
+let root = ReviewComment {
+    id: 1,
+    created_at: Some("2026-03-09T00:00:00Z".to_owned()),
+    ..ReviewComment::default()
+};
+let reply = ReviewComment {
+    id: 2,
+    in_reply_to_id: Some(1),
+    created_at: Some("2026-03-09T00:01:00Z".to_owned()),
+    ..ReviewComment::default()
+};
+
+let threads = aggregate_review_threads(&[reply, root]);
+assert_eq!(threads.len(), 1);
+assert_eq!(threads[0].root().id, 1);
+assert_eq!(threads[0].comments()[1].id, 2);
+```
+
+`ReviewThread` stores its root at position `0` and orders the remaining replies
+by `(created_at, id)`. Threads are returned in `(earliest created_at, root id)`
+order, so for input with unique comment ids (GitHub guarantees this) the result
+is identical for any permutation of the input. Raw `ReviewComment` values are
+preserved losslessly and reached through `root()`, `comments()`, and
+`replies()`. `ReviewThreadId` is opaque: it has no `u64` constructor or
+accessor, so treat it as a value to compare, hash, or display rather than to
+reinterpret.
+
+Roots are derived by walking each `in_reply_to_id` chain to a fix-point. For
+complete, one-level REST data this matches the roadmap shortcut
+`in_reply_to_id.unwrap_or(id)`. A reply whose parent is absent becomes its own
+"observed root", and any ingested descendants join that thread.
+
+> **Re-rooting hazard.** A thread keyed `7` today may be keyed `999` after a
+> later sync ingests the missing parent comment. If you cache by
+> `ReviewThreadId`, treat a stored id as a snapshot of the thread as last
+> observed, not a permanent key. Roadmap item 2.1.4 will surface this
+> explicitly through `ReviewSyncDelta`.
+
+This slice deliberately omits resolution status. Frankie has no sync source
+that produces a meaningful resolved or open value today, so adding
+`ReviewThreadStatus` would advertise unreachable variants. Resolution status is
+deferred to later native thread metadata work, such as GitHub GraphQL
+`PullRequestReviewThread.isResolved`; no specific roadmap item is committed to
+deliver it here.
+
+No standalone command-line mode is added for this aggregate. It is a library
+building block consumed by existing export, verification, and summary commands
+as they migrate at their own pace, which is the ADR-0005 exception recorded in
+the developers' guide.
+
 ## Review TUI mode
 
 Launch an interactive terminal interface for navigating and filtering review
