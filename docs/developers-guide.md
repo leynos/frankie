@@ -49,11 +49,11 @@ and the standard library, so an embedding host can build threads with only
 `frankie::review` and `frankie::github` in scope.
 
 `aggregate_review_threads` derives the stable root by walking each
-`in_reply_to_id` chain to a fix-point, stopping at an absent parent, a
-`None` parent, or a first revisit. The public storage contract differs from the
-AI prompt contract: `ReviewThread` stores the root at position `0` and orders
-only the replies, while the PR-discussion summary keeps its own numeric
-root order and chronological full-comment order on top of the aggregate.
+`in_reply_to_id` chain to a fix-point, stopping at an absent parent, a `None`
+parent, or a first revisit. The public storage contract differs from the AI
+prompt contract: `ReviewThread` stores the root at position `0` and orders only
+the replies, while the PR-discussion summary keeps its own numeric root order
+and chronological full-comment order on top of the aggregate.
 
 Consumers consume these types rather than re-deriving thread topology:
 

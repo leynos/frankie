@@ -313,29 +313,29 @@ TUI, AI summary, export, and persistence will consume).
       table.
 - [x] (2026-06-02, approved 2026-12-14) Draft this ExecPlan for roadmap item
       2.1.3 and obtain user approval.
-- [x] (2026-12-14, building) Stage A: introduce the `frankie::review` module
+- [x] (2026-12-14) Stage A: introduce the `frankie::review` module
       with `ReviewThread`, `ReviewThreadId`, and the pure
       `aggregate_review_threads` function. No consumers wired yet.
 - [x] (2026-12-14) Stage A.5: lock a golden-output regression test
       for the existing `build_discussion_threads` over a tricky-ordering
       fixture before any delegation. Verify the test fails when the function is
       intentionally broken (e.g. swap two comments) and passes on `main`.
-- [x] (2026-12-14, building) Stage B: replace the inner workings of
+- [x] (2026-12-14) Stage B: replace the inner workings of
       `src/ai/pr_discussion_summary/threads.rs` with a thin adapter over the
       new aggregate. The Stage A.5 golden test must stay green across the
       refactor.
-- [x] (2026-12-14, building) Stage C: cover the new public API with `rstest`
+- [x] (2026-12-14) Stage C: cover the new public API with `rstest`
       unit cases, including a `proptest` permutation-invariance property, and
       add a behavioural suite under `tests/review_thread_aggregate_bdd.rs` plus
       `tests/features/review_thread_aggregate.feature`.
-- [x] (2026-12-14, building) Stage D: update `docs/frankie-design.md`
+- [x] (2026-12-14) Stage D: update `docs/frankie-design.md`
       § 6.6.1.3 to point at the now live public type, add a
       `## Review thread aggregate` section to `docs/users-guide.md`, document
       the internal boundary in `docs/developers-guide.md`, and mark item 2.1.3
       done in `docs/roadmap.md`.
-- [ ] Stage E: run the full validation suite (`make fmt`, `make markdownlint`,
-      `make nixie`, `make check-fmt`, `make lint`, `make typecheck`, `make
-      test`) and
+- [ ] (2026-12-14, in progress) Stage E: run the full validation suite
+      (`make fmt`, `make markdownlint`, `make nixie`, `make check-fmt`,
+      `make lint`, `make typecheck`, `make test`) and
       `coderabbit review --agent` for the milestone closeout.
 
 ## Surprises & discoveries
@@ -385,8 +385,8 @@ TUI, AI summary, export, and persistence will consume).
   has seen and stops at the first already-seen comment, so the observed root is
   the lowest-ID comment the cycle revisits. The aggregate therefore terminates
   for every input, including a two-node cycle `5 -> 6 -> 5`, and every comment
-  is still emitted exactly once. The public Rustdoc states that the aggregate is
-  total over arbitrary `in_reply_to_id` graphs, which removes the previous
+  is still emitted exactly once. The public Rustdoc states that the aggregate
+  is total over arbitrary `in_reply_to_id` graphs, which removes the previous
   warning that the unbounded walk might not terminate on cycles. Cycles cannot
   arise from GitHub REST data today; this is defensive totality, not a modelled
   input class in the property test.
@@ -487,6 +487,22 @@ TUI, AI summary, export, and persistence will consume).
   strengthening the boundary witness.
 
 ## Outcomes & retrospective
+
+- (2026-12-14) Implemented Stages A–D on branch
+  `2-1-3-public-review-thread-aggregate` (commit `fb7ffa5`).
+  - `frankie::review` ships `ReviewThread`, `ReviewThreadId`, and
+    `aggregate_review_threads`; storage is private and root-first, and the
+    raw payloads are preserved verbatim.
+  - The roadmap's literal `in_reply_to_id.unwrap_or(id)` shortcut is
+    intentionally **not** used: the root walk stops at an absent parent (orphan
+    re-roots at itself), at a revisit (cycle break), and duplicate ids collapse
+    last-wins. Both malformed-input policies were settled at approval.
+  - The AI summary delegates root reconstruction but restores its own numeric
+    root order and chronological comment order, locked by a golden test and a
+    serialized prompt-order test.
+  - Focused evidence: 103 tests passed (golden, prompt-order, orphan service
+    validation, permutation property, host-neutral BDD witness). Full gate
+    results are recorded as they complete.
 
 - The 2026-11-30 refresh remained pre-implementation. Its rebase preserved the
   original plan commit exactly; the separate manifest, lockfile and design
