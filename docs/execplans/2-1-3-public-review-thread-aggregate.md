@@ -720,10 +720,13 @@ slots in as a peer.
   Vec<ReviewThread>`
 
 `ReviewThread` invariants enforced by construction: `comments()` is non-empty,
-position 0 is the root (`in_reply_to_id` is `None` or points outside the
-slice), and replies (positions 1..) are ordered by `(created_at, id)`.
-`ReviewThread` implements `Debug`, `Clone`, `PartialEq`, and `Eq`. Resolution
-status is deliberately absent (see Decision Log).
+position 0 is the root, and replies (positions 1..) are ordered by
+`(created_at, id)`. A root has `in_reply_to_id` set to `None`, set to an ID
+outside the slice, or set to an ID inside a cycle whose lowest ID is the root.
+For a cycle, the root is the lowest ID in the cycle segment; the point at which
+the walk stops does not select the root. `ReviewThread` implements `Debug`,
+`Clone`, `PartialEq`, and `Eq`. Resolution status is deliberately absent (see
+Decision Log).
 
 The exact names may be adjusted during implementation, but they must live in
 `frankie::review` and must not require any TUI, AI, persistence, or networking
@@ -771,13 +774,15 @@ cycles require an explicit policy decision before Stage A; an implementation
 must not hang or silently discard distinct payloads to claim totality.
 
 RT-ORDER has two independent obligations. Public output contains each input
-comment unchanged exactly once, its root at position 0, sorted replies, and
-threads ordered by minimum timestamp then root ID. AI output retains numeric
-root order, chronological full-comment order, aligned related IDs, normalized
-bodies, verification annotations and path fallback. Stage C parameterized cases
-and generated permutations verify the former; the Stage A.5 golden and prompt
-regression verify the latter. Mutating root placement, the timestamp comparison
-or outer ordering must make the respective test fail.
+comment unchanged exactly once when IDs are unique, its root at position 0,
+sorted replies, and threads ordered by minimum timestamp then root ID; for
+duplicate IDs it instead retains the last payload, which is verified
+separately. AI output retains numeric root order, chronological full-comment
+order, aligned related IDs, normalized bodies, verification annotations and
+path fallback. Stage C parameterized cases and generated permutations verify
+the former; the Stage A.5 golden and prompt regression verify the latter.
+Mutating root placement, the timestamp comparison or outer ordering must make
+the respective test fail.
 
 RT-ORPHAN uses explicit witnesses `7 -> 999`, `8 -> 7`, another orphan naming
 `999`, and a second snapshot containing `999`. Assert lossless raw parent

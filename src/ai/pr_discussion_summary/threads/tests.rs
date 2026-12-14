@@ -47,11 +47,26 @@ fn build_discussion_threads_collapses_replies_into_one_root_thread() {
         .get(1)
         .expect("reply comment should be the second item");
 
-    assert_eq!(threads.len(), 1);
-    assert_eq!(first_thread.root_comment.id, 1);
-    assert_eq!(first_thread.related_comment_ids.len(), 2);
-    assert_eq!(first_comment.comment_id.as_u64(), 1);
-    assert_eq!(second_comment.comment_id.as_u64(), 2);
+    assert_eq!(threads.len(), 1, "one root must yield exactly one thread");
+    assert_eq!(
+        first_thread.root_comment.id, 1,
+        "the thread root must be comment 1"
+    );
+    assert_eq!(
+        first_thread.related_comment_ids.len(),
+        2,
+        "the root must relate the root and its reply"
+    );
+    assert_eq!(
+        first_comment.comment_id.as_u64(),
+        1,
+        "the root comment must sort first"
+    );
+    assert_eq!(
+        second_comment.comment_id.as_u64(),
+        2,
+        "the reply comment must sort second"
+    );
 }
 
 #[rstest]
@@ -70,7 +85,10 @@ fn build_discussion_threads_uses_general_discussion_fallback_for_missing_file() 
         .first()
         .expect("general discussion thread should exist");
 
-    assert_eq!(first_thread.file_path, "(general discussion)");
+    assert_eq!(
+        first_thread.file_path, "(general discussion)",
+        "a root without a file path must use the general-discussion fallback"
+    );
 }
 
 #[rstest]
@@ -97,7 +115,8 @@ fn build_discussion_threads_attaches_verification_status_when_available() {
 
     assert_eq!(
         first_comment.verification_status,
-        Some(CommentVerificationStatus::Verified)
+        Some(CommentVerificationStatus::Verified),
+        "the cached verification status must be attached to the comment"
     );
 }
 
@@ -116,8 +135,15 @@ fn build_discussion_threads_treats_orphan_reply_as_its_own_root() {
     let threads = build_discussion_threads(&request);
     let first_thread = threads.first().expect("orphan reply thread should exist");
 
-    assert_eq!(threads.len(), 1);
-    assert_eq!(first_thread.root_comment.id, 7);
+    assert_eq!(
+        threads.len(),
+        1,
+        "an orphan reply must not create extra threads"
+    );
+    assert_eq!(
+        first_thread.root_comment.id, 7,
+        "an orphan reply must root its own thread"
+    );
 }
 
 /// Captures the exact prompt-visible projection of one thread.

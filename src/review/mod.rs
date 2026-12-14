@@ -113,7 +113,7 @@ impl ReviewThread {
     /// use frankie::review::aggregate_review_threads;
     ///
     /// let threads = aggregate_review_threads(&[ReviewComment { id: 42, ..ReviewComment::default() }]);
-    /// assert_eq!(threads[0].id().to_string(), "42");
+    /// assert_eq!(threads[0].id().to_string(), "42", "the thread id must render the root id");
     /// ```
     #[must_use]
     pub const fn id(&self) -> ReviewThreadId {
@@ -133,7 +133,7 @@ impl ReviewThread {
     ///
     /// let root = ReviewComment { id: 1, ..ReviewComment::default() };
     /// let threads = aggregate_review_threads(&[root]);
-    /// assert_eq!(threads[0].root().id, 1);
+    /// assert_eq!(threads[0].root().id, 1, "the root comment must be the single input");
     /// ```
     #[must_use]
     pub const fn root(&self) -> &ReviewComment {
@@ -155,8 +155,12 @@ impl ReviewThread {
     ///     ..ReviewComment::default()
     /// };
     /// let threads = aggregate_review_threads(&[reply, root]);
-    /// assert_eq!(threads[0].comments().len(), 2);
-    /// assert_eq!(threads[0].comments()[0].id, 1);
+    /// assert_eq!(threads[0].comments().len(), 2, "root and reply must form one thread");
+    /// assert_eq!(
+    ///     threads[0].comments()[0].id,
+    ///     1,
+    ///     "the root must be stored at position 0"
+    /// );
     /// ```
     #[must_use]
     pub const fn comments(&self) -> &[ReviewComment] {
@@ -179,7 +183,7 @@ impl ReviewThread {
     /// };
     /// let threads = aggregate_review_threads(&[root, reply]);
     /// let reply_ids: Vec<u64> = threads[0].replies().map(|comment| comment.id).collect();
-    /// assert_eq!(reply_ids, vec![2]);
+    /// assert_eq!(reply_ids, vec![2], "the reply must be exposed without the root");
     /// ```
     pub fn replies(&self) -> impl Iterator<Item = &ReviewComment> {
         self.comments.iter().skip(1)
@@ -266,8 +270,12 @@ fn observed_root(comment_id: u64, index: &BTreeMap<u64, &ReviewComment>) -> u64 
 /// use frankie::review::aggregate_review_threads;
 ///
 /// let threads = aggregate_review_threads(&[ReviewComment { id: 1, ..ReviewComment::default() }]);
-/// assert_eq!(threads.len(), 1);
-/// assert_eq!(threads[0].comments().len(), 1);
+/// assert_eq!(threads.len(), 1, "one root must yield one thread");
+/// assert_eq!(
+///     threads[0].comments().len(),
+///     1,
+///     "a root-only comment must yield a single-comment thread"
+/// );
 /// ```
 ///
 /// A reply joins its root, so the conversation is one thread:
@@ -283,8 +291,12 @@ fn observed_root(comment_id: u64, index: &BTreeMap<u64, &ReviewComment>) -> u64 
 ///     ..ReviewComment::default()
 /// };
 /// let threads = aggregate_review_threads(&[reply, root]);
-/// assert_eq!(threads.len(), 1);
-/// assert_eq!(threads[0].id().to_string(), "1");
+/// assert_eq!(threads.len(), 1, "a root and its reply must form one thread");
+/// assert_eq!(
+///     threads[0].id().to_string(),
+///     "1",
+///     "the thread id must be the root comment id"
+/// );
 /// ```
 ///
 /// An orphan reply roots its own thread rather than the absent parent:
@@ -299,8 +311,16 @@ fn observed_root(comment_id: u64, index: &BTreeMap<u64, &ReviewComment>) -> u64 
 ///     ..ReviewComment::default()
 /// };
 /// let threads = aggregate_review_threads(&[orphan]);
-/// assert_eq!(threads[0].id().to_string(), "7");
-/// assert_eq!(threads[0].root().in_reply_to_id, Some(999));
+/// assert_eq!(
+///     threads[0].id().to_string(),
+///     "7",
+///     "an orphan must root its own thread, not the missing parent"
+/// );
+/// assert_eq!(
+///     threads[0].root().in_reply_to_id,
+///     Some(999),
+///     "the orphan must keep its raw missing-parent metadata"
+/// );
 /// ```
 #[must_use]
 pub fn aggregate_review_threads(comments: &[ReviewComment]) -> Vec<ReviewThread> {

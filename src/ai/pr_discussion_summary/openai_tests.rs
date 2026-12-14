@@ -22,10 +22,15 @@ fn parse_content_value_supports_string_and_array() {
         serde_json::from_value(serde_json::json!([{"text":"first"}, {"content":"second"}]))
             .expect("array content should decode");
 
-    assert_eq!(parse_content_value(&as_string), Some("hello".to_owned()));
+    assert_eq!(
+        parse_content_value(&as_string),
+        Some("hello".to_owned()),
+        "plain string content must decode unchanged"
+    );
     assert_eq!(
         parse_content_value(&as_array),
-        Some("firstsecond".to_owned())
+        Some("firstsecond".to_owned()),
+        "structured parts must concatenate in order"
     );
 }
 
@@ -72,8 +77,14 @@ fn build_prompt_serializes_thread_context() {
     )
     .expect("prompt should serialize");
 
-    assert!(prompt.contains("\"pr_number\": 42"));
-    assert!(prompt.contains("\"root_comment_id\": 1"));
+    assert!(
+        prompt.contains("\"pr_number\": 42"),
+        "serialized prompt must include the PR number"
+    );
+    assert!(
+        prompt.contains("\"root_comment_id\": 1"),
+        "serialized prompt must include the thread root id"
+    );
 }
 
 #[test]
