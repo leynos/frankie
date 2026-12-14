@@ -333,10 +333,21 @@ TUI, AI summary, export, and persistence will consume).
       `## Review thread aggregate` section to `docs/users-guide.md`, document
       the internal boundary in `docs/developers-guide.md`, and mark item 2.1.3
       done in `docs/roadmap.md`.
-- [ ] (2026-12-14, in progress) Stage E: run the full validation suite
-      (`make fmt`, `make markdownlint`, `make nixie`, `make check-fmt`,
-      `make lint`, `make typecheck`, `make test`) and
-      `coderabbit review --agent` for the milestone closeout.
+- [x] (2026-12-14) Stage E: run the full validation suite (`make fmt`,
+      `make markdownlint`, `make nixie`, `make check-fmt`, `make lint`,
+      `make typecheck`, `make test`) and `coderabbit review --agent` for the
+      milestone closeout.
+
+      Gate evidence for head `2a6140b`: `make fmt`/`make check-fmt` pass;
+      `make markdownlint` (52 files, 0 issues) and `make nixie` pass;
+      `make typecheck` and `make lint` (Clippy, `-D warnings`) pass;
+      `cargo clippy --all-targets --all-features -- -D warnings` exits 0;
+      `make test` reports 1,054 passed and 1 skipped. Hosted `build-test`
+      (which runs `make check-fmt`, Markdown lint, spelling, workflow contracts,
+      lint with Whitaker, and the test/coverage step) and `msrv` pass on the
+      same head. `cargo test --doc` passes all seven `src/review` doctests; one
+      doctest in the untouched `src/time_travel/service/navigation.rs` fails
+      identically at `origin/main` and is recorded in Surprises below.
 
 ## Surprises & discoveries
 

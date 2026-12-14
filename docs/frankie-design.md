@@ -3508,8 +3508,8 @@ governance decisions separately.
 
 - `ReviewComment` remains the lossless raw GitHub review payload.
 - `ReviewThread` groups a stable thread root with ordered replies. The live
-  `frankie::review::ReviewThread` implements this contract; derived thread
-  status is deferred to later native thread metadata work.
+  `frankie::review::ReviewThread` implements this contract; ADR-0010's
+  2026-12-14 addendum records the deferral of derived thread status.
 - `ReviewAnchor` captures actionable location metadata such as commit SHA, file
   path, original line, and diff hunk when present.
 - `ReviewSyncCheckpoint` and `ReviewSyncDelta` provide host-safe, idempotent

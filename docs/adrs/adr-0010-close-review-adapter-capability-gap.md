@@ -106,9 +106,8 @@ Adopt **Option A** with the following contract:
   governance, message linkage, and merge or approval policies.
 - Shared review modelling is layered:
   - `ReviewComment` remains the raw, lossless GitHub review payload.
-  - `ReviewThread` groups a stable root comment with ordered replies. Derived
-    thread status is deferred to later native thread metadata work; the
-    aggregate omits it until a sync source can populate it meaningfully.
+  - `ReviewThread` groups a stable root comment with ordered replies and
+    derived thread status.
   - `ReviewAnchor` captures actionable location metadata when the source
     comment includes enough information.
 - Incremental intake uses opaque `ReviewSyncCheckpoint` values and explicit
@@ -222,14 +221,8 @@ See `docs/frankie-design.md` § 6.6.1.3 for the full field-level invariant table
   the thread.
 - `is_resolved` reflects the last known resolution status from sync data. It
   does not track GitHub's explicit "Resolve conversation" state unless
-  additional API data has been fetched. Frankie has no sync source that
-  produces a non-unknown value today, so the 2.1.3 aggregate deliberately omits
-  the field rather than expose an unreachable state; it arrives with later
-  native thread metadata work.
-- Replies are ordered by `created_at` within the thread. An aggregate built
-  from a flat comment slice must root the conversation at the observed reply
-  whose parent is absent whenever the true parent has not been ingested;
-  ingesting that parent later re-roots the thread under the parent's id.
+  additional API data has been fetched.
+- Replies are ordered by `created_at` within the thread.
 
 **`ReviewAnchor`**:
 
@@ -330,3 +323,23 @@ See `docs/frankie-design.md` § 6.6.1.3 for the full field-level invariant table
 [^8]: [`src/github/models/mod.rs`](../../src/github/models/mod.rs)
 [^9]: [`src/time_travel/mod.rs`](../../src/time_travel/mod.rs)
 [^10]: [`src/tui/state/time_travel.rs`](../../src/tui/state/time_travel.rs)
+
+## Addendum, 2026-12-14: 2.1.3 aggregate deferrals
+
+Roadmap item 2.1.3 implements the `ReviewThread` aggregate in
+`frankie::review`. Two clarifications refine the accepted contract above
+without replacing it.
+
+- **Resolution status is deferred.** Frankie has no sync source that produces a
+  meaningful resolved/open value yet, so the 2.1.3 `ReviewThread` omits an
+  `is_resolved` field and a `ReviewThreadStatus` enum rather than expose
+  unreachable states. The `is_resolved` invariant above still governs; it takes
+  effect when later native thread metadata work (such as GitHub GraphQL
+  `PullRequestReviewThread.isResolved`) supplies the sync source.
+- **Observed orphan roots re-root later.** An aggregate built from a flat
+  comment slice roots a conversation at the observed reply whose parent is
+  absent whenever the true parent has not been ingested. Ingesting that parent
+  later re-roots the thread under the parent's id, so consumers that cache by
+  `ReviewThreadId` must treat a stored id as a snapshot of the thread as last
+  observed. The accepted root-identification and ordering invariants above are
+  unchanged.

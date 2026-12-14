@@ -95,7 +95,8 @@ context.
   `in_reply_to_id.unwrap_or(id)` for complete one-level data while rooting an
   orphan reply at itself), and tests cover root, reply, and orphaned-reply
   fixtures. Resolution status is deferred to later native thread metadata work,
-  so this slice omits the previously listed thread-status field. See
+  so this slice omits the previously listed thread-status field. See the
+  2026-12-14 addendum in
   `docs/adrs/adr-0010-close-review-adapter-capability-gap.md`.
 - [ ] 2.1.4. Publish host-safe incremental review sync contracts using
   `ReviewSyncCheckpoint` and
