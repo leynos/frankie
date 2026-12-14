@@ -188,7 +188,6 @@ impl ReviewThread {
     /// let reply_ids: Vec<u64> = threads[0].replies().map(|comment| comment.id).collect();
     /// assert_eq!(reply_ids, vec![2]);
     /// ```
-    #[must_use]
     pub fn replies(&self) -> impl Iterator<Item = &ReviewComment> {
         self.comments.iter().skip(1)
     }
