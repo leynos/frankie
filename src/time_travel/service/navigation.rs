@@ -101,7 +101,7 @@ impl TimeTravelNavigationDirection {
 /// # fn example(git_ops: &dyn GitOperations) -> Result<(), Box<dyn std::error::Error>> {
 /// let params = TimeTravelParams::new(
 ///     CommitSha::new("abc123".to_owned()),
-///     "src/main.rs".into(),
+///     "src/main.rs".to_owned().into(),
 ///     Some(42),
 /// );
 /// let state = load_time_travel_state(git_ops, &params, None, 50)?;
