@@ -28,7 +28,10 @@ jobs:
     uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@20f4777cfc7619634408ce15b3761ec1f244d7ef
     with:
       paths: "src/"
-      extra-args: "--all-features"
+      # sync_logs_telemetry reads a process-wide telemetry sink that other
+      # scenarios also write under `cargo test`, so it is skipped here; CI runs
+      # it under nextest, one process per test.
+      extra-args: "--all-features -- -- --skip sync_logs_telemetry"
       install-mold: "true"
       shard-count: 4
 
