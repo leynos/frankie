@@ -290,14 +290,21 @@ coverage action keeps LLVM, since Cranelift cannot instrument coverage.
 
 ### Minimum supported Rust version
 
-`Cargo.toml` declares `rust-version = "1.89.0"`, the lowest stable toolchain on
-which `cargo check --all-targets --locked` passes. The `msrv` job in `ci.yml`
-runs that check from outside the checkout (`cd "$RUNNER_TEMP"` with
-`--manifest-path`). Stable Cargo refuses the nightly-only keys in
-`.cargo/config.toml` (`-Zthreads` and the backend selection), and it discovers
-that file only from the working directory upward, so a check run from elsewhere
-reads none of it. Raise `rust-version` only when a dependency requires it, and
-never run the check from inside the checkout.
+`Cargo.toml` declares `rust-version = "1.97"`, the lowest stable toolchain on
+which a new dependant, resolving without this lockfile, can build the library:
+`octocrab` builds with `cargo_metadata`, whose `cargo-platform` 0.3.5 requires
+Rust 1.97. `fresh-consumer.yml` checks that claim, by resolving afresh and
+building the packaged library from a canary crate.
+
+The `msrv` job in `ci.yml` is a separate, narrower check: it runs
+`cargo check --all-targets --locked` against the checkout on the declared
+toolchain. It neither resolves dependencies afresh nor builds the packaged
+canary, so a passing `msrv` job does not show that a new dependant can build.
+It runs from outside the checkout (`cd "$RUNNER_TEMP"` with `--manifest-path`),
+because stable Cargo refuses the nightly-only keys in `.cargo/config.toml`
+(`-Zthreads` and the backend selection) and discovers that file only from the
+working directory upward. Raise `rust-version` only when a dependency requires
+it, and never run the check from inside the checkout.
 
 ## Testing configuration loading
 
@@ -323,6 +330,20 @@ concurrently and `clippy.toml` disallows `std::env::set_var`, `remove_var` and
   `propagates_token_error_when_missing` does for an absent `GITHUB_TOKEN`; the
   child inherits the rest of the parent's environment, which keeps
   `LLVM_PROFILE_FILE` for coverage runs.
+
+## Consumer check
+
+`[package.metadata.df12.consumer]` in `Cargo.toml` declares how the crate is
+checked as a new dependant would use it: built from its packaged archive, at
+`rust-version`, with freshly resolved dependencies. `consumer/canary.rs` is the
+program the check builds and runs. It must use the public API and need no
+network, credential or fixture.
+
+The check is the `fresh-consumer` action in `leynos/shared-actions`; its README
+describes every key. CI runs it in `.github/workflows/fresh-consumer.yml`, on
+every pull request that changes more than documentation, and weekly, because a
+dependency's release can break a consumer with no change here. A failed weekly
+run raises an issue. The check is not required for merging.
 
 ## YAML lint
 
@@ -352,3 +373,20 @@ they are not on `PATH`.
 changed, and over everything when started by hand, through the shared
 `shared-actions` workflow. It is informational: a surviving mutant points at a
 test gap and blocks nothing.
+
+## Running uv through the helper
+
+Every `uv` call in the Makefile goes through `scripts/uv_gate.py`, a copy of
+the helper in
+[shared-actions](https://github.com/leynos/shared-actions/tree/main/uv_gate),
+with one exception: the spelling baseline requires typos-config-builder at a
+release tag to be called directly, so that call does not use the helper. It
+cleans the environment, uses the global uv cache, runs offline first, and goes
+online at most once, only when uv proves a cache entry, a managed Python or a
+Git source is missing. The copy is vendored byte for byte and is never edited
+in place: the concordat `uv-gate-baseline` rule audits its digest, so the
+repository's file-length and scripting-stack conventions do not apply to it,
+and Ruff excludes it. A caller's `UV=/path/to/uv` is honoured by putting that
+uv's directory on `PATH`, so the executable must be named `uv`. A Git-sourced
+tool that is not cached yet needs uv 0.11.28 or newer; with an older uv,
+running the tool once with `uvx` warms the cache.
