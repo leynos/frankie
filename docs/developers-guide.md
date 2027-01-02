@@ -293,12 +293,18 @@ coverage action keeps LLVM, since Cranelift cannot instrument coverage.
 `Cargo.toml` declares `rust-version = "1.97"`, the lowest stable toolchain on
 which a new dependant, resolving without this lockfile, can build the library:
 `octocrab` builds with `cargo_metadata`, whose `cargo-platform` 0.3.5 requires
-Rust 1.97. The `msrv` job in `ci.yml` runs that check from outside the checkout
-(`cd "$RUNNER_TEMP"` with `--manifest-path`). Stable Cargo refuses the
-nightly-only keys in `.cargo/config.toml` (`-Zthreads` and the backend
-selection), and it discovers that file only from the working directory upward,
-so a check run from elsewhere reads none of it. Raise `rust-version` only when
-a dependency requires it, and never run the check from inside the checkout.
+Rust 1.97. `fresh-consumer.yml` checks that claim, by resolving afresh and
+building the packaged library from a canary crate.
+
+The `msrv` job in `ci.yml` is a separate, narrower check: it runs
+`cargo check --all-targets --locked` against the checkout on the declared
+toolchain. It neither resolves dependencies afresh nor builds the packaged
+canary, so a passing `msrv` job does not show that a new dependant can build.
+It runs from outside the checkout (`cd "$RUNNER_TEMP"` with `--manifest-path`),
+because stable Cargo refuses the nightly-only keys in `.cargo/config.toml`
+(`-Zthreads` and the backend selection) and discovers that file only from the
+working directory upward. Raise `rust-version` only when a dependency requires
+it, and never run the check from inside the checkout.
 
 ## Testing configuration loading
 
