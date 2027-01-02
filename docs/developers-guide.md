@@ -290,14 +290,21 @@ coverage action keeps LLVM, since Cranelift cannot instrument coverage.
 
 ### Minimum supported Rust version
 
-`Cargo.toml` declares `rust-version = "1.89.0"`, the lowest stable toolchain on
-which `cargo check --all-targets --locked` passes. The `msrv` job in `ci.yml`
-runs that check from outside the checkout (`cd "$RUNNER_TEMP"` with
-`--manifest-path`). Stable Cargo refuses the nightly-only keys in
-`.cargo/config.toml` (`-Zthreads` and the backend selection), and it discovers
-that file only from the working directory upward, so a check run from elsewhere
-reads none of it. Raise `rust-version` only when a dependency requires it, and
-never run the check from inside the checkout.
+`Cargo.toml` declares `rust-version = "1.97"`, the lowest stable toolchain on
+which a new dependant, resolving without this lockfile, can build the library:
+`octocrab` builds with `cargo_metadata`, whose `cargo-platform` 0.3.5 requires
+Rust 1.97. `fresh-consumer.yml` checks that claim, by resolving afresh and
+building the packaged library from a canary crate.
+
+The `msrv` job in `ci.yml` is a separate, narrower check: it runs
+`cargo check --all-targets --locked` against the checkout on the declared
+toolchain. It neither resolves dependencies afresh nor builds the packaged
+canary, so a passing `msrv` job does not show that a new dependant can build.
+It runs from outside the checkout (`cd "$RUNNER_TEMP"` with `--manifest-path`),
+because stable Cargo refuses the nightly-only keys in `.cargo/config.toml`
+(`-Zthreads` and the backend selection) and discovers that file only from the
+working directory upward. Raise `rust-version` only when a dependency requires
+it, and never run the check from inside the checkout.
 
 ## Testing configuration loading
 
@@ -324,6 +331,20 @@ concurrently and `clippy.toml` disallows `std::env::set_var`, `remove_var` and
   child inherits the rest of the parent's environment, which keeps
   `LLVM_PROFILE_FILE` for coverage runs.
 
+## Consumer check
+
+`[package.metadata.df12.consumer]` in `Cargo.toml` declares how the crate is
+checked as a new dependant would use it: built from its packaged archive, at
+`rust-version`, with freshly resolved dependencies. `consumer/canary.rs` is the
+program the check builds and runs. It must use the public API and need no
+network, credential or fixture.
+
+The check is the `fresh-consumer` action in `leynos/shared-actions`; its README
+describes every key. CI runs it in `.github/workflows/fresh-consumer.yml`, on
+every pull request that changes more than documentation, and weekly, because a
+dependency's release can break a consumer with no change here. A failed weekly
+run raises an issue. The check is not required for merging.
+
 ## YAML lint
 
 `make lint` runs `make yamllint` and `make actionlint` as prerequisites.
@@ -345,6 +366,13 @@ change what the lint reports). CI installs the same pinned versions with the
 `install-yaml-lint` action of `leynos/shared-actions` before it runs
 `make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
 they are not on `PATH`.
+
+## Mutation testing
+
+`.github/workflows/mutation-testing.yml` runs cargo-mutants daily over what
+changed, and over everything when started by hand, through the shared
+`shared-actions` workflow. It is informational: a surviving mutant points at a
+test gap and blocks nothing.
 
 ## Running uv through the helper
 
